@@ -454,7 +454,7 @@ function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
 
 const METAL_BPM = 192
 const METAL_STEP = 60 / METAL_BPM / 4 // one 16th note
-const METAL_GAIN = 0.5 // background music volume (half of the original level)
+const METAL_GAIN = 0.25 // background music volume (half of the last level)
 let metalOn = false
 let metalStepIdx = 0
 let metalAcc = 0

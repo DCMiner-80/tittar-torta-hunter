@@ -125,7 +125,7 @@ Safari). No install is needed.
   alternating on every 16th note), hi-hat on every 8th note, a crash cymbal at
   the top of each bar, and a distorted two-bar guitar power-chord riff. It
   starts after the intro, stops on the win screen, and `M` mutes it. The band
-  plays at half volume (`METAL_GAIN = 0.5`).
+  plays at low volume (`METAL_GAIN = 0.25`).
 
 ## Voices and sounds
 
