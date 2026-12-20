@@ -98,6 +98,14 @@ Safari). No install is needed.
   gets excited for about 3 seconds: she hops, pink hearts fly, pig oinks and
   burps play, and each Torta squeals her mating call (`MATING_CALLS`) in her
   own voice, one after another.
+- **Safe space:** THE CL@W OF DE@TH B@RN is a death metal barn (black plank
+  walls, red trim, spiked roof, red pentagram, blood drips, glowing red
+  windows, red "THE CL@W OF DE@TH B@RN" sign, pulsing red glow). It is solid,
+  like a house. Touch it and TIT-TAR yells "AHHHH My Safe Space!" in the deep
+  announcer voice from the intro. He then spins his aim around in circles for
+  about 3.5 seconds, the same look he gets when the cursor circles him, while
+  hearts and a death-metal power chord play. The barn can trigger again after
+  5 seconds.
 
 ## Voices and sounds
 

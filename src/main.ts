@@ -47,7 +47,7 @@ interface Rect {
   h: number
 }
 
-type Obstacle = Rect & { kind: 'house' | 'car' | 'tree'; tone: number }
+type Obstacle = Rect & { kind: 'house' | 'car' | 'tree' | 'barn'; tone: number }
 
 type ItemKind = 'cheetos' | 'michelada'
 interface Item {
@@ -182,6 +182,11 @@ let items: Item[] = []
 let tortas: Torta[] = []
 let bacons: Bacon[] = []
 let baconSafeT = 0 // short grace period after touching bacon
+// THE CL@W OF DE@TH B@RN: the death metal barn and TIT-TAR's safe space
+let barn: Rect = { x: 0, y: 0, w: 260, h: 200 }
+let barnCool = 0 // pause before the safe space can trigger again
+let barnJoyT = 0 // how long TIT-TAR still spins around happily
+let barnSpin = 0
 let tacos: Taco[] = []
 let particles: Particle[] = []
 let texts: FloatText[] = []
@@ -475,6 +480,14 @@ const sfx = {
     tone(150, 55, 0.14, 'sawtooth', 0.09)
     tone(660, 1040, 0.1, 'triangle', 0.12, 0.02)
   },
+  // Safe space: a grim death-metal power chord, then a happy sparkle.
+  safeSpace: () => {
+    tone(110, 110, 0.55, 'sawtooth', 0.11)
+    tone(165, 165, 0.55, 'sawtooth', 0.08, 0.02)
+    tone(220, 220, 0.5, 'sawtooth', 0.07, 0.04)
+    tone(880, 1320, 0.16, 'triangle', 0.13, 0.55)
+    tone(1320, 1760, 0.22, 'triangle', 0.12, 0.68)
+  },
   excited: () => {
     // Real recordings first: pig oinks from a farm recording and a real burp.
     if (samples.oink && samples.burp) {
@@ -511,6 +524,9 @@ function resetWorld() {
   tortas = []
   bacons = []
   baconSafeT = 0
+  barnCool = 0
+  barnJoyT = 0
+  barnSpin = 0
   inv.cheetos = 0
   inv.michelada = 0
   score = 0
@@ -568,6 +584,20 @@ function resetWorld() {
   for (let i = 0; i < 20; i++) {
     tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
   }
+
+  // THE CL@W OF DE@TH B@RN: the death metal barn, placed on a free spot.
+  barn = { x: WORLD_W / 2 - 130, y: 180, w: 260, h: 200 }
+  for (let tries = 0; tries < 900; tries++) {
+    const bx = 140 + rng() * (WORLD_W - 280 - 260)
+    const by = 140 + rng() * (WORLD_H - 280 - 200)
+    const r: Rect = { x: bx, y: by, w: 260, h: 200 }
+    if (blocked(r, 30)) continue
+    if (Math.hypot(bx + 130 - player.x, by + 100 - player.y) < 520) continue
+    if (obstacles.some((o) => rectsOverlap(r, o, 70))) continue
+    barn = r
+    break
+  }
+  obstacles.push({ ...barn, kind: 'barn', tone: 0 })
 
   // Tortas: far from TIT-TAR, spread out from each other, never inside a house.
   const tortaSpots: { x: number; y: number }[] = []
@@ -911,6 +941,8 @@ function update(dt: number) {
   updateEcg(dt)
   if (phase !== 'playing') return
 
+  if (barnCool > 0) barnCool -= dt
+
   // --- announcer intro: the world waits until the title finishes ---
   if (introT > 0) {
     introT -= dt
@@ -968,6 +1000,13 @@ function update(dt: number) {
   player.y += my * moveSpeed * dt
   resolveObstacles(player, player.r)
 
+  // --- THE CL@W OF DE@TH B@RN: touching it makes TIT-TAR happy ---
+  if (barnCool <= 0 && episodeT <= 0 && winIn <= 0) {
+    const bx = clamp(player.x, barn.x, barn.x + barn.w)
+    const by = clamp(player.y, barn.y, barn.y + barn.h)
+    if (Math.hypot(player.x - bx, player.y - by) < player.r + 12) touchBarn()
+  }
+
   // --- aim and fire ---
   const autoTarget = touch.id >= 0 ? pickAutoTarget() : null
   if (touch.id >= 0) {
@@ -977,6 +1016,16 @@ function update(dt: number) {
     const wx = cam.x + (mouse.x - view.w / 2) / view.zoom
     const wy = cam.y + (mouse.y - view.h / 2) / view.zoom
     player.aim = Math.atan2(wy - player.y, wx - player.x)
+  }
+  // Safe-space joy: his aim spins in circles, just like when the cursor circles him.
+  if (barnJoyT > 0) {
+    barnJoyT -= dt
+    barnSpin += dt * 5.6
+    player.aim = -Math.PI / 2 + barnSpin
+    if (Math.random() < dt * 16) {
+      spawnParticles(player.x + (Math.random() - 0.5) * 70, player.y - 30 - Math.random() * 40, ['#ff2d55', '#ff6b9d', '#ffd34d', '#ffffff'], 1, 130, true)
+    }
+    if (barnJoyT <= 0) barnSpin = 0
   }
   player.cool -= dt
   const wantFire = episodeT <= 0 && (mouse.down || keys.has('Space') || (touch.id >= 0 && autoTarget !== null))
@@ -1630,6 +1679,185 @@ function drawBacon(ctx: CanvasRenderingContext2D, b: Bacon) {
   ctx.restore()
 }
 
+function drawBarn(ctx: CanvasRenderingContext2D, time: number) {
+  const b = barn
+  const cx = b.x + b.w / 2
+  const wallTop = b.y + 76
+  const wallH = b.h - 76
+  const pulse = 0.75 + Math.sin(time * 3.2) * 0.25
+  ctx.save()
+  // dead-earth patch under the barn
+  ctx.fillStyle = 'rgba(12,7,12,0.6)'
+  ctx.beginPath()
+  ctx.ellipse(cx, b.y + b.h + 2, b.w * 0.6, 30, 0, 0, TAU)
+  ctx.fill()
+  // charred plank walls
+  ctx.fillStyle = '#1a1216'
+  ctx.fillRect(b.x, wallTop, b.w, wallH)
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)'
+  ctx.lineWidth = 2
+  for (let x = b.x + 20; x < b.x + b.w; x += 24) {
+    ctx.beginPath()
+    ctx.moveTo(x, wallTop)
+    ctx.lineTo(x, b.y + b.h)
+    ctx.stroke()
+  }
+  // blood-red frame
+  ctx.strokeStyle = '#7d0f1b'
+  ctx.lineWidth = 6
+  ctx.strokeRect(b.x + 3, wallTop + 3, b.w - 6, wallH - 6)
+  // gambrel roof: black with a red edge
+  ctx.fillStyle = '#221016'
+  ctx.beginPath()
+  ctx.moveTo(b.x - 16, wallTop + 4)
+  ctx.lineTo(b.x + b.w * 0.17, b.y)
+  ctx.lineTo(b.x + b.w * 0.83, b.y)
+  ctx.lineTo(b.x + b.w + 16, wallTop + 4)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = '#b3121f'
+  ctx.lineWidth = 4
+  ctx.stroke()
+  // roof ribs
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+  ctx.lineWidth = 2
+  for (let i = 1; i < 7; i++) {
+    const rx = b.x + (b.w * i) / 7
+    ctx.beginPath()
+    ctx.moveTo(rx, wallTop + 4)
+    ctx.lineTo(cx + (rx - cx) * 0.5, b.y)
+    ctx.stroke()
+  }
+  // iron spikes along the roof ridge
+  ctx.fillStyle = '#0c090b'
+  ctx.strokeStyle = '#b3121f'
+  ctx.lineWidth = 1.5
+  const sp0 = b.x + b.w * 0.24
+  const sp1 = b.x + b.w * 0.76
+  for (let i = 0; i < 7; i++) {
+    const sx = sp0 + ((sp1 - sp0) * i) / 6
+    ctx.beginPath()
+    ctx.moveTo(sx - 6, b.y + 1)
+    ctx.lineTo(sx, b.y - 16)
+    ctx.lineTo(sx + 6, b.y + 1)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+  }
+  // pentagram in the gable
+  const py = b.y + 42
+  const pr = 19
+  ctx.save()
+  ctx.strokeStyle = `rgba(255,36,54,${pulse.toFixed(2)})`
+  ctx.shadowColor = '#ff2436'
+  ctx.shadowBlur = 14
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(cx, py, pr, 0, TAU)
+  ctx.stroke()
+  ctx.beginPath()
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5
+    const px = cx + Math.cos(a) * pr
+    const pyy = py + Math.sin(a) * pr
+    if (i === 0) ctx.moveTo(px, pyy)
+    else ctx.lineTo(px, pyy)
+  }
+  ctx.closePath()
+  ctx.stroke()
+  ctx.restore()
+  // blood drips under the roof edge
+  ctx.fillStyle = '#8b0f1c'
+  for (const dx of [0.12, 0.3, 0.46, 0.62, 0.84]) {
+    const x = b.x + b.w * dx
+    const len = 8 + ((Math.sin(time * 1.3 + dx * 40) + 1) / 2) * 12
+    ctx.fillRect(x, wallTop + 6, 4, len)
+    ctx.beginPath()
+    ctx.arc(x + 2, wallTop + 6 + len, 3.4, 0, TAU)
+    ctx.fill()
+  }
+  // glowing red windows either side of the door
+  for (const side of [0, 1]) {
+    const wx = side === 0 ? b.x + 16 : b.x + b.w - 52
+    const wy = wallTop + 62
+    ctx.save()
+    ctx.shadowColor = '#ff2a1c'
+    ctx.shadowBlur = 16
+    ctx.fillStyle = `rgba(255,42,28,${(0.6 + pulse * 0.4).toFixed(2)})`
+    ctx.fillRect(wx, wy, 36, 44)
+    ctx.restore()
+    ctx.strokeStyle = '#0c090b'
+    ctx.lineWidth = 4
+    ctx.strokeRect(wx, wy, 36, 44)
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(wx + 18, wy)
+    ctx.lineTo(wx + 18, wy + 44)
+    ctx.moveTo(wx, wy + 22)
+    ctx.lineTo(wx + 36, wy + 22)
+    ctx.stroke()
+  }
+  // double barn doors with bright red X braces and iron studs
+  const dw = 100
+  const dh = wallH - 52
+  const dx0 = cx - dw / 2
+  const dy0 = wallTop + 48
+  ctx.fillStyle = '#120a0e'
+  ctx.fillRect(dx0, dy0, dw, dh)
+  ctx.strokeStyle = '#8b0f1c'
+  ctx.lineWidth = 5
+  ctx.strokeRect(dx0 + 2.5, dy0 + 2.5, dw - 5, dh - 5)
+  ctx.strokeStyle = '#c01423'
+  ctx.lineWidth = 5
+  for (const half of [0, 1]) {
+    const hx = dx0 + half * (dw / 2)
+    ctx.beginPath()
+    ctx.moveTo(hx + 6, dy0 + 8)
+    ctx.lineTo(hx + dw / 2 - 6, dy0 + dh - 8)
+    ctx.moveTo(hx + dw / 2 - 6, dy0 + 8)
+    ctx.lineTo(hx + 6, dy0 + dh - 8)
+    ctx.stroke()
+  }
+  ctx.beginPath()
+  ctx.moveTo(cx, dy0 + 4)
+  ctx.lineTo(cx, dy0 + dh - 4)
+  ctx.stroke()
+  ctx.fillStyle = '#d8d0c8'
+  for (let i = 0; i < 4; i++) {
+    for (const sx of [dx0 + 8, dx0 + dw - 8]) {
+      ctx.beginPath()
+      ctx.arc(sx, dy0 + 14 + i * ((dh - 28) / 3), 3, 0, TAU)
+      ctx.fill()
+    }
+  }
+  // marquee sign: THE CL@W OF DE@TH B@RN
+  const sgx = b.x + 12
+  const sgy = wallTop + 8
+  const sgw = b.w - 24
+  const sgh = 32
+  ctx.fillStyle = '#08060a'
+  ctx.fillRect(sgx, sgy, sgw, sgh)
+  ctx.strokeStyle = '#b3121f'
+  ctx.lineWidth = 2.5
+  ctx.strokeRect(sgx + 1.25, sgy + 1.25, sgw - 2.5, sgh - 2.5)
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '900 26px "Arial Black", Impact, sans-serif'
+  const label = 'THE CL@W OF DE@TH B@RN'
+  const tw = ctx.measureText(label).width
+  const k = Math.min(1, (sgw - 16) / tw)
+  ctx.translate(cx, sgy + sgh / 2 + 1)
+  ctx.scale(k, k)
+  ctx.lineWidth = 5
+  ctx.strokeStyle = '#1a0006'
+  ctx.strokeText(label, 0, 0)
+  ctx.fillStyle = `rgba(255,45,61,${(0.8 + pulse * 0.2).toFixed(2)})`
+  ctx.fillText(label, 0, 0)
+  ctx.restore()
+  ctx.restore()
+}
+
 function drawPlayer(ctx: CanvasRenderingContext2D) {
   const p = player
   const img = images.titTar
@@ -1723,6 +1951,16 @@ function drawLighting(ctx: CanvasRenderingContext2D, left: number, top: number, 
   w.addColorStop(1, 'rgba(255,190,110,0)')
   ctx.fillStyle = w
   ctx.fillRect(player.x - 320, player.y - 320, 640, 640)
+  // pulsing red glow around THE CL@W OF DE@TH B@RN
+  const bx = barn.x + barn.w / 2
+  const by = barn.y + barn.h * 0.55
+  const br = 340
+  const pv = 0.15 + Math.sin(animTime * 3.2) * 0.05
+  const bg = ctx.createRadialGradient(bx, by, 20, bx, by, br)
+  bg.addColorStop(0, `rgba(255,30,50,${pv.toFixed(3)})`)
+  bg.addColorStop(1, 'rgba(255,30,50,0)')
+  ctx.fillStyle = bg
+  ctx.fillRect(bx - br, by - br, br * 2, br * 2)
   ctx.restore()
 }
 
@@ -1875,6 +2113,7 @@ function renderTitle() {
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
         <div><b class="warn">Shoot bacon:</b> blow up a slice with a taco and all the Tortas get excited and squeal with pig grunts, burps and their mating call.</div>
+        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR yells "AHHHH My Safe Space!" in his deep announcer voice and spins around in happy circles.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
@@ -2063,14 +2302,13 @@ overlayEl.addEventListener('click', (e) => {
 })
 
 // Announcer voice for the intro, using the speech built into the browser.
-function speakIntro() {
-  if (muted) return
+// Deep announcer voice: slow and low, the same sound as the intro.
+function deepUtterance(text: string): SpeechSynthesisUtterance | null {
   try {
     const synth = window.speechSynthesis
-    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return null
     synth.cancel()
-    const u = new SpeechSynthesisUtterance(INTRO_LINE)
-    introUtterance = u
+    const u = new SpeechSynthesisUtterance(text)
     u.lang = 'en-US'
     u.rate = 0.85
     u.pitch = 0.3 // deep announcer voice (original intro sound)
@@ -2088,10 +2326,46 @@ function speakIntro() {
       if (!pick) pick = en[0] || voices[0]
       if (pick) u.voice = pick
     }
-    synth.speak(u)
+    return u
+  } catch {
+    return null
+  }
+}
+
+function speakIntro() {
+  if (muted) return
+  const u = deepUtterance(INTRO_LINE)
+  if (!u) return
+  introUtterance = u
+  try {
+    window.speechSynthesis.speak(u)
   } catch {
     // Speech is optional; the intro still shows on screen.
   }
+}
+
+// TIT-TAR's line at his safe space, in the intro's deep voice.
+function speakDeep(text: string) {
+  if (muted || bubblesMuted) return
+  const u = deepUtterance(text)
+  if (!u) return
+  bubbleUtterance = u
+  try {
+    window.speechSynthesis.speak(u)
+  } catch {
+    // speech is optional
+  }
+}
+
+// TIT-TAR touched THE CL@W OF DE@TH B@RN: he yells his line and spins happily.
+function touchBarn() {
+  barnCool = 5
+  barnJoyT = 3.6
+  barnSpin = 0
+  spawnParticles(player.x, player.y - 34, ['#ff2d55', '#ff6b9d', '#ffd34d', '#ffffff'], 24, 230, true)
+  addText(player.x, player.y - 132, 'AHHHH MY SAFE SPACE!', '#ff6b9d')
+  sfx.safeSpace()
+  speakDeep('AHHHH My Safe Space!')
 }
 
 function startRun() {
@@ -2235,10 +2509,14 @@ function render() {
   drawTortas(ctx, animTime)
   ctx.save()
   for (const o of obstacles) {
+    if (o.kind === 'barn') continue // drawn with its own art below
     if (o.x > right || o.x + o.w < left || o.y > bottom || o.y + o.h < top) continue
     drawObstacle(ctx, o)
   }
   ctx.restore()
+  if (barn.x < right + 40 && barn.x + barn.w > left - 40 && barn.y < bottom + 60 && barn.y + barn.h > top - 40) {
+    drawBarn(ctx, animTime)
+  }
   for (const b of bacons) {
     if (b.x < left - 90 || b.x > right + 90 || b.y < top - 90 || b.y > bottom + 90) continue
     drawBacon(ctx, b)
@@ -2487,6 +2765,12 @@ async function boot() {
       },
       get bacons() {
         return bacons
+      },
+      get barn() {
+        return barn
+      },
+      get joyT() {
+        return barnJoyT
       },
       get tacos() {
         return tacos
