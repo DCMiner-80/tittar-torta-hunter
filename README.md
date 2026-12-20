@@ -10,9 +10,9 @@ close without snacks, and she teases him with flirty lines in a speech bubble
 by the browser's built-in voices: each Torta has her own voice (pitch and
 rate in `TORTA_VOICES`) and uses a female Spanish voice when the computer has
 one, so she sounds Latina. If the computer has no Spanish voice, she uses a
-female English voice and the English lines are spelled with a Spanish accent
-(`SAY_ACCENTS`). TIT-TAR has his own deeper voice for his lines. Speech pauses
-while he strokes out and when muted (`M`).
+female English voice. Newer natural/online voices are picked before the old
+desktop voices (see `pickVoice`). TIT-TAR and the announcer use a deep male
+voice. Speech pauses while he strokes out and when muted (`M`).
 
 Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries.
 

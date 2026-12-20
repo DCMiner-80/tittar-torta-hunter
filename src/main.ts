@@ -116,11 +116,11 @@ const TORTA_DEFS: { name: string; img: ImgKey }[] = [
 
 // Each Torta gets her own voice: a pitch and a speed.
 const TORTA_VOICES: { pitch: number; rate: number }[] = [
-  { pitch: 1.5, rate: 1.05 }, // Torta #1: bright and fast
-  { pitch: 1.15, rate: 0.95 }, // Torta #2: warm and smooth
-  { pitch: 1.75, rate: 1.1 }, // Torta #3: high and bubbly
-  { pitch: 0.95, rate: 0.9 }, // Torta #4: low and slow
-  { pitch: 1.35, rate: 1.0 }, // Torta #5: sweet and steady
+  { pitch: 1.28, rate: 1.04 }, // Torta #1: bright and lively
+  { pitch: 1.08, rate: 0.96 }, // Torta #2: warm and smooth
+  { pitch: 1.42, rate: 1.08 }, // Torta #3: high and bubbly
+  { pitch: 0.95, rate: 0.92 }, // Torta #4: low and slow
+  { pitch: 1.18, rate: 1.0 }, // Torta #5: sweet and steady
 ]
 
 // What the Tortas tease TIT-TAR with when he gets close.
@@ -137,25 +137,6 @@ const TAUNTS = [
   'You Need More Than Tacos For This Torta',
 ]
 
-// When the computer has no Spanish voice, English lines are spelled the way a
-// Spanish speaker says them, so an English voice still sounds Latina.
-const SAY_ACCENTS: Record<string, string> = {
-  'You Know You Want To Lick My Flaming Hot Cheetos Fingers': 'Yu nou yu uant tu lik mai fléiming jat chítos fínguers',
-  'Come Get A Taste Of This Torta, TIT-TAR': 'Com guet a téist of dis torta, tit tar',
-  'My Michelada Is Hotter Than Your Tacos': 'Mai michelada is játer dan yor tacos',
-  'No Cheetos, No Torta, Mi Amor': 'No chítos, no torta, mi amor',
-  'Catch Me If You Can, Gordito': 'Kach mi if yu kan, gordito',
-  'I Like My Men Like My Cheetos: Flaming Hot': 'Ai laik mai men laik mai chítos: fléiming jat',
-  'Ay Papi, You Could Never Handle This Torta': 'Ai papi, yu kud néver jándol dis torta',
-  'Bring Me Snacks And I Will Think About It': 'Bring mi esnaks and ai uil zink abáut it',
-  'These Red Fingers Are Extra Spicy': 'Dis red fínguers ar ékstra spáisi',
-  'You Need More Than Tacos For This Torta': 'Yu nid mor dan tacos for dis torta',
-  '¡Ay, papi!': '¡Ai, papi!',
-}
-
-function accentLine(text: string) {
-  return SAY_ACCENTS[text] ?? text
-}
 
 const HOUSE_TONES = [
   { wall: '#ecd9b0', roof: '#b5502e' },
@@ -539,7 +520,7 @@ function shoot() {
 
 function speakTitTar(text: string) {
   if (muted || bubblesMuted) return
-  bubbleSpeak(text, 0.45, 1.05) // TIT-TAR's own deep voice
+  bubbleSpeak(text, 0.6, 1.0) // TIT-TAR's own deep voice
 }
 
 function collectItem(item: Item) {
@@ -1577,9 +1558,53 @@ function toggleMute() {
   setMuteIcon()
 }
 
+// ---------- voices ----------
+
+type VoiceKind = 'announcer' | 'torta' | 'tit'
+const VOICE_FEMALE =
+  /female|woman|zira|aria|jenny|samantha|susan|karen|moira|tessa|victoria|sabina|helia|laura|paulina|monica|mónica|luciana|valentina|isabela|camila|marisol|elena|lucia|sofia|sofía|michelle|emma|ava|joanna|salli|kendra|kimberly|ivy|olivia|natasha|clara|google us english/i
+const VOICE_MALE =
+  /\bmale\b|\bman\b|guy|david|mark|alex|daniel|fred|albert|christopher|eric|roger|steffan|raul|jorge|diego|mateo|ryan|brian|george|\btom\b|liam|william|james|andrew/i
+const VOICE_GOOD = /natural|online|neural|premium|enhanced|google/i
+
+// Newer neural voices sound much better than the old desktop ones.
+function voiceScore(v: SpeechSynthesisVoice, langPrefix: string) {
+  const name = v.name.toLowerCase()
+  const lang = v.lang.toLowerCase()
+  let s = 0
+  if (VOICE_GOOD.test(name)) s += 40
+  if (/desktop/.test(name)) s -= 10
+  if (langPrefix === 'es' && /^es-(mx|us|419)/.test(lang)) s += 8
+  if (langPrefix === 'en' && /^en-(us|gb|au)/.test(lang)) s += 4
+  return s
+}
+
+function pickVoice(kind: VoiceKind): SpeechSynthesisVoice | undefined {
+  try {
+    const synth = window.speechSynthesis
+    if (!synth) return undefined
+    const voices = synth.getVoices()
+    if (!voices.length) return undefined
+    const byBest = (list: SpeechSynthesisVoice[], prefix: string) =>
+      [...list].sort((a, b) => voiceScore(b, prefix) - voiceScore(a, prefix))[0]
+    const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+    const enFemale = en.filter((v) => VOICE_FEMALE.test(v.name) && !VOICE_MALE.test(v.name))
+    const enMale = en.filter((v) => VOICE_MALE.test(v.name) && !VOICE_FEMALE.test(v.name))
+    if (kind === 'torta') {
+      // Latina: a female Spanish voice first (Latin American Spanish and natural voices win),
+      // then a female English voice.
+      const esFemale = voices.filter((v) => v.lang.toLowerCase().startsWith('es') && VOICE_FEMALE.test(v.name) && !VOICE_MALE.test(v.name))
+      if (esFemale.length) return byBest(esFemale, 'es')
+      return byBest(enFemale.length ? enFemale : en, 'en')
+    }
+    // TIT-TAR and the announcer: a deep male English voice.
+    return byBest(enMale.length ? enMale : en, 'en')
+  } catch {
+    return undefined
+  }
+}
+
 // Voice for every speech bubble. Each Torta has her own pitch and rate.
-// The Tortas try to use a female Spanish voice so they sound Latina; if the
-// computer has none, they use a female English voice with a Spanish accent.
 function speakLine(text: string, pitch: number, rate: number) {
   if (muted || bubblesMuted) return
   try {
@@ -1587,37 +1612,15 @@ function speakLine(text: string, pitch: number, rate: number) {
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
     synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    u.lang = 'en-US'
+    const isTorta = pitch >= 0.8 // Tortas have high pitches, TIT-TAR has a deep one
+    const pick = pickVoice(isTorta ? 'torta' : 'tit')
+    if (pick) {
+      u.voice = pick
+      u.lang = pick.lang
+    }
     u.pitch = clamp(pitch, 0.1, 2)
     u.rate = clamp(rate, 0.5, 2)
     u.volume = 1
-    const isTorta = pitch >= 0.8 // Tortas have high pitches, TIT-TAR has a deep one
-    const voices = synth.getVoices()
-    const langOf = (v: SpeechSynthesisVoice) => v.lang.toLowerCase()
-    const femaleNames =
-      /zira|aria|jenny|samantha|susan|karen|moira|tessa|victoria|sabina|helia|laura|paulina|monica|mónica|luciana|valentina|isabela|camila|marisol|elena|lucia|female/i
-    const maleNames = /guy|david|mark|alex|daniel|fred|albert|christopher|eric|roger|steffan/i
-    let pick: SpeechSynthesisVoice | undefined
-    if (voices.length) {
-      const en = voices.filter((v) => langOf(v).startsWith('en'))
-      if (isTorta) {
-        // First choice: a female Spanish voice.
-        const esFemale = voices.filter((v) => langOf(v).startsWith('es')).find((v) => femaleNames.test(v.name))
-        if (esFemale) {
-          pick = esFemale
-          u.lang = pick.lang
-        } else {
-          // Fallback: female English voice, with the line spelled in a Spanish accent.
-          pick = en.find((v) => femaleNames.test(v.name)) || en[0] || voices[0]
-          u.text = accentLine(text)
-        }
-      } else {
-        pick = en.find((v) => maleNames.test(v.name) && !femaleNames.test(v.name)) || en[0] || voices[0]
-      }
-      if (pick) u.voice = pick
-    } else if (isTorta) {
-      u.text = accentLine(text)
-    }
     bubbleUtterance = u
     synth.speak(u)
   } catch {
@@ -1698,21 +1701,13 @@ function speakIntro() {
     const u = new SpeechSynthesisUtterance(INTRO_LINE)
     introUtterance = u
     u.lang = 'en-US'
-    u.rate = 0.85
-    u.pitch = 0.3 // deep announcer voice
+    u.rate = 0.9
+    u.pitch = 0.45 // deep announcer voice
     u.volume = 1
-    // Prefer a deep male English voice when the system has one.
-    const voices = synth.getVoices()
-    if (voices.length) {
-      const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
-      const wanted = ['guy', 'david', 'alex', 'daniel', 'fred', 'albert', 'christopher', 'eric', 'roger', 'steffan', 'google uk english male', 'male']
-      let pick: SpeechSynthesisVoice | undefined
-      for (const key of wanted) {
-        pick = en.find((v) => v.name.toLowerCase().includes(key))
-        if (pick) break
-      }
-      if (!pick) pick = en[0] || voices[0]
-      if (pick) u.voice = pick
+    const pick = pickVoice('announcer')
+    if (pick) {
+      u.voice = pick
+      u.lang = pick.lang
     }
     synth.speak(u)
   } catch {
