@@ -97,7 +97,10 @@ Safari). No install is needed.
   "¡TOCINO MUERTO!" text and a pop). Every Torta that is not caught yet then
   gets excited for about 3 seconds: she hops, pink hearts fly, pig oinks and
   burps play, and each Torta squeals her mating call (`MATING_CALLS`) in her
-  own voice, one after another.
+  own voice, one after another. Speech lines are queued (`queueSpeak`), so a
+  character never cuts another character off; a line only starts when the
+  previous one has finished. Up to two lines wait at a time, and a stroke or
+  mute clears the queue (`cancelSpeech`).
 - **Safe space:** THE CL@W OF DE@TH B@RN is a death metal barn (black plank
   walls, red trim, spiked roof, red pentagram, blood drips, glowing red
   windows, red "THE CL@W OF DE@TH B@RN" sign, pulsing red glow). It is solid,
@@ -121,7 +124,8 @@ Safari). No install is needed.
   `updateMetal`, `METAL_BPM = 192`): a drum blast beat (kick and snare
   alternating on every 16th note), hi-hat on every 8th note, a crash cymbal at
   the top of each bar, and a distorted two-bar guitar power-chord riff. It
-  starts after the intro, stops on the win screen, and `M` mutes it.
+  starts after the intro, stops on the win screen, and `M` mutes it. The band
+  plays at half volume (`METAL_GAIN = 0.5`).
 
 ## Voices and sounds
 

@@ -216,6 +216,7 @@ const mouse = { x: 0, y: 0, down: false }
 const touch = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 }
 let animTime = 0
 let muted = false
+let speechQueue = 0 // lines waiting to be spoken; nobody gets cut off
 let best = 0
 try {
   best = Number(localStorage.getItem('tittar-best') ?? 0) || 0
@@ -453,6 +454,7 @@ function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
 
 const METAL_BPM = 192
 const METAL_STEP = 60 / METAL_BPM / 4 // one 16th note
+const METAL_GAIN = 0.5 // background music volume (half of the original level)
 let metalOn = false
 let metalStepIdx = 0
 let metalAcc = 0
@@ -542,16 +544,16 @@ for (const [step, chord, len, accent] of METAL_RIFF) METAL_RIFF_BY_STEP.set(step
 function metalTick() {
   const s = metalStepIdx
   // Blast beat: alternate kick and snare on every 16th note.
-  if (s % 2 === 0) metalKick(0.2)
-  else metalSnare(0.16)
+  if (s % 2 === 0) metalKick(0.2 * METAL_GAIN)
+  else metalSnare(0.16 * METAL_GAIN)
   // Ride cymbal on every 8th note, crash cymbal at the top of each bar.
-  if (s % 2 === 0) metalHat(s % 4 === 0 ? 0.055 : 0.04, 0.05)
-  if (s === 0 || s === 16) metalCrash(0.14)
+  if (s % 2 === 0) metalHat((s % 4 === 0 ? 0.055 : 0.04) * METAL_GAIN, 0.05)
+  if (s === 0 || s === 16) metalCrash(0.14 * METAL_GAIN)
   // Guitar riff.
   const n = METAL_RIFF_BY_STEP.get(s)
   if (n) {
     const dur = n[1] * METAL_STEP * (n[2] ? 0.92 : 0.62)
-    metalChord(GTR_CHORDS[n[0]], Math.max(0.07, dur), n[2] ? 0.16 : 0.1, !n[2])
+    metalChord(GTR_CHORDS[n[0]], Math.max(0.07, dur), (n[2] ? 0.16 : 0.1) * METAL_GAIN, !n[2])
   }
   metalStepIdx = (metalStepIdx + 1) % 32
 }
@@ -956,11 +958,7 @@ function startEpisode(cause: 'hunt' | 'bacon' = 'hunt') {
   episodeT = STROKE_TIME
   alarmT = 0
   bubblesMuted = true // no chatter, the heart alarm takes over
-  try {
-    window.speechSynthesis?.cancel()
-  } catch {
-    // speech is optional
-  }
+  cancelSpeech()
   app.classList.add('quake')
   spawnParticles(player.x, player.y - 40, cause === 'bacon' ? ['#ff4d4d', '#c2562f', '#ffb37a'] : ['#ff4d4d', '#ff8c8c'], 12, 170, true)
   addText(player.x, player.y - 126, cause === 'bacon' ? '¡AY, EL TOCINO!' : '¡AY, MI CORAZÓN!', cause === 'bacon' ? '#ffb37a' : '#ff6b6b')
@@ -1021,13 +1019,41 @@ function exciteTortas() {
   speakExcited()
 }
 
+// Speech queue: a line always waits for the line before it, so a character
+// never cuts another character off.
+function queueSpeak(u: SpeechSynthesisUtterance, maxQueued: number): boolean {
+  const synth = window.speechSynthesis
+  if (!synth) return false
+  if (!synth.speaking && !synth.pending) speechQueue = 0
+  if (speechQueue >= maxQueued) return false
+  speechQueue++
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    speechQueue = Math.max(0, speechQueue - 1)
+  }
+  u.addEventListener('end', finish)
+  u.addEventListener('error', finish)
+  synth.speak(u)
+  return true
+}
+
+function cancelSpeech() {
+  speechQueue = 0
+  try {
+    window.speechSynthesis?.cancel()
+  } catch {
+    // speech is optional
+  }
+}
+
 // Queue every excited Torta's mating call one after another in her own voice.
 function speakExcited() {
   if (muted || bubblesMuted) return
   try {
     const synth = window.speechSynthesis
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
-    synth.cancel()
     const pick = pickVoice('torta')
     for (const t of tortas) {
       if (t.caught) continue
@@ -1040,7 +1066,7 @@ function speakExcited() {
       u.rate = clamp(t.voiceRate * 1.06, 0.5, 2)
       u.volume = 1
       bubbleUtterance = u
-      synth.speak(u)
+      queueSpeak(u, 8)
     }
   } catch {
     // speech is optional
@@ -2534,13 +2560,7 @@ function setMuteIcon() {
 
 function toggleMute() {
   muted = !muted
-  if (muted) {
-    try {
-      window.speechSynthesis?.cancel()
-    } catch {
-      // speech is optional
-    }
-  }
+  if (muted) cancelSpeech()
   setMuteIcon()
 }
 
@@ -2596,7 +2616,6 @@ function speakLine(text: string, pitch: number, rate: number) {
   try {
     const synth = window.speechSynthesis
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
-    synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
     const isTorta = pitch >= 0.8 // Tortas have high pitches, TIT-TAR has a deep one
     const pick = pickVoice(isTorta ? 'torta' : 'tit')
@@ -2607,8 +2626,9 @@ function speakLine(text: string, pitch: number, rate: number) {
     u.pitch = clamp(pitch, 0.1, 2)
     u.rate = clamp(rate, 0.5, 2)
     u.volume = 1
+    // Wait for the current line to finish. Skip the line if two are already waiting.
+    if (!queueSpeak(u, 2)) return
     bubbleUtterance = u
-    synth.speak(u)
   } catch {
     // Speech is optional; the bubble still shows on screen.
   }
@@ -2683,7 +2703,6 @@ function deepUtterance(text: string): SpeechSynthesisUtterance | null {
   try {
     const synth = window.speechSynthesis
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return null
-    synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
     u.lang = 'en-US'
     u.rate = 0.85
@@ -2710,11 +2729,12 @@ function deepUtterance(text: string): SpeechSynthesisUtterance | null {
 
 function speakIntro() {
   if (muted) return
+  cancelSpeech()
   const u = deepUtterance(INTRO_LINE)
   if (!u) return
   introUtterance = u
   try {
-    window.speechSynthesis.speak(u)
+    queueSpeak(u, 1)
   } catch {
     // Speech is optional; the intro still shows on screen.
   }
@@ -2727,7 +2747,6 @@ function speakDeep(text: string) {
   try {
     const synth = window.speechSynthesis
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
-    synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
     const pick = pickVoice('tit')
     if (pick) {
@@ -2739,8 +2758,9 @@ function speakDeep(text: string) {
     u.pitch = 0.7 // deep like the announcer, but closer to a real voice
     u.rate = 0.95
     u.volume = 1
+    // Let whoever is talking finish first.
+    if (!queueSpeak(u, 2)) return
     bubbleUtterance = u
-    synth.speak(u)
   } catch {
     // speech is optional
   }
