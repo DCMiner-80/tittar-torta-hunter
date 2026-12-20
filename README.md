@@ -97,7 +97,7 @@ Safari). No install is needed.
   "¡TOCINO MUERTO!" text and a pop). Every Torta that is not caught yet then
   gets excited for about 3 seconds: she hops, pink hearts fly, pig oinks and
   burps play, and each Torta squeals her mating call (`MATING_CALLS`) in her
-  own voice, one after another. Speech lines are queued (`queueSpeak`), so a
+  own voice, one after another. Speech lines are queued (`queueVoiceClip`), so a
   character never cuts another character off; a line only starts when the
   previous one has finished. Up to two lines wait at a time, and a stroke or
   mute clears the queue (`cancelSpeech`).
@@ -134,12 +134,24 @@ Safari). No install is needed.
 
 ## Voices and sounds
 
-- Speech bubbles are read out loud by the browser's built-in speech system.
-  Each Torta has her own pitch and rate (`TORTA_VOICES`). The Tortas use a
-  female Spanish voice when the computer has one and a female English voice
-  otherwise. Newer natural/online voices are picked before the old desktop
-  voices (see `pickVoice`). TIT-TAR and the announcer use a deep male voice.
-  Speech pauses while he strokes out and when muted (`M`).
+- Speech bubbles are played from recorded audio files in
+  `public/audio/voice/` (94 short mp3 clips). They were recorded from Google
+  Chrome on Windows 11 with the voices the game picks there: Google UK English
+  Male for TIT-TAR and the announcer (`intro`, `tit-cheetos`, `tit-michelada`,
+  `tit-safe`) and Google US English for the five Tortas (`torta1-*` ...
+  `torta5-*`), each with her own pitch and rate (`TORTA_VOICES`). Every browser
+  plays these same files, so the voices sound the same on Chrome, Edge, Firefox
+  and Safari. Speech pauses while he strokes out and when muted (`M`).
+- If a voice file is missing, the game falls back to the browser's built-in
+  speech system: the Tortas use a female Spanish voice when the computer has
+  one and a female English voice otherwise, and TIT-TAR and the announcer use
+  a deep male voice (`pickVoice`, `deepUtterance`). Other browsers and
+  computers have different built-in voices, so that fallback can sound
+  different; the recorded files do not.
+- `scripts/record-voices.py` re-records the voice files on Windows with Google
+  Chrome (needs Python 3 with `numpy`, `pyaudiowpatch` and `lameenc`). Run it
+  when a voice line, pitch or rate changes, then commit the new files in
+  `public/audio/voice/`.
 - All other sound effects are synthesised with the Web Audio API
   (`tone`, `growl`, `noiseBurst` and `sfx` in `src/main.ts`).
 - The excited pig oinks and burps use real recordings in `public/audio/`. If
@@ -162,10 +174,12 @@ Sound credits (both CC0 / public domain, from Freesound):
   `torta-2.png` are the Tortas, `cheetos.png` and `michelada.png` are the
   snacks, and `bacon.png` is the bacon obstacle (all with the backgrounds
   removed so they sit cleanly on the dark map).
-- `public/audio/`: the pig oink and burp recordings.
+- `public/audio/`: the pig oink and burp recordings. `public/audio/voice/`
+  holds the recorded character speech (mp3, one file per line).
 - `index.html`: title, description, theme color and favicon.
 - `scripts/share.mjs`, `scripts/friend.mjs`: local network share and Cloudflare
-  tunnel.
+  tunnel. `scripts/record-voices.py`: records the character voice files from
+  Google Chrome on Windows.
 
 ## Releases
 

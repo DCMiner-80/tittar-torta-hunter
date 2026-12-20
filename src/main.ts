@@ -28,6 +28,7 @@ const BACON_SPEED_MIN = 65
 const BACON_SPEED_MAX = 125
 const INTRO_TIME = 2.7 // seconds of the announcer intro when a hunt starts
 const INTRO_LINE = 'The Great TIT-TAR Torta Hunter!'
+const BARN_LINE = 'AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!'
 let introUtterance: SpeechSynthesisUtterance | null = null // kept alive so the voice is not cut off
 
 const IMG_SRC = {
@@ -310,6 +311,7 @@ function ensureAudio() {
   }
   if (ac && ac.state === 'suspended') void ac.resume()
   decodeSamples()
+  decodeVoiceClips()
 }
 
 // Real recordings for the Tortas' pig oinks and burps (CC0, see README).
@@ -347,6 +349,76 @@ function decodeSamples() {
   }
   dec(rawSamples.oink, 'oink')
   dec(rawSamples.burp, 'burp')
+}
+
+// Recorded character voices: speech saved as audio files, recorded from Google
+// Chrome on Windows 11 (Google UK English Male for TIT-TAR and the announcer,
+// Google US English for the Tortas). Every browser plays the same sound now.
+const VOICE_CLIP_IDS: string[] = (() => {
+  const ids = ['intro', 'tit-cheetos', 'tit-michelada', 'tit-safe']
+  for (let n = 1; n <= TORTA_VOICES.length; n++) {
+    for (let j = 0; j < TAUNTS.length; j++) ids.push(`torta${n}-taunt-${j}`)
+    for (let j = 0; j < MATING_CALLS.length; j++) ids.push(`torta${n}-mating-${j}`)
+    ids.push(`torta${n}-aypapi`, `torta${n}-want-both`, `torta${n}-want-cheetos`, `torta${n}-want-michelada`)
+  }
+  return ids
+})()
+const voiceClips: Record<string, AudioBuffer> = {}
+const rawVoiceClips: Record<string, ArrayBuffer> = {}
+
+async function preloadVoiceClips() {
+  await Promise.all(
+    VOICE_CLIP_IDS.map(async (id) => {
+      try {
+        const res = await fetch(`/audio/voice/${id}.mp3`)
+        if (res.ok) rawVoiceClips[id] = await res.arrayBuffer()
+      } catch {
+        // the speech built into the browser is the fallback
+      }
+    }),
+  )
+  decodeVoiceClips()
+}
+
+function decodeVoiceClips() {
+  if (!ac) return
+  for (const id of VOICE_CLIP_IDS) {
+    const raw = rawVoiceClips[id]
+    if (!raw || voiceClips[id]) continue
+    try {
+      ac.decodeAudioData(
+        raw.slice(0),
+        (buf) => {
+          voiceClips[id] = buf
+        },
+        () => {
+          // keep the speech built into the browser as the fallback
+        },
+      )
+    } catch {
+      // keep the speech built into the browser as the fallback
+    }
+  }
+}
+
+function decodeVoiceClip(id: string): Promise<AudioBuffer | null> {
+  if (voiceClips[id]) return Promise.resolve(voiceClips[id])
+  const raw = rawVoiceClips[id]
+  if (!raw || !ac) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    try {
+      ac!.decodeAudioData(
+        raw.slice(0),
+        (buf) => {
+          voiceClips[id] = buf
+          resolve(buf)
+        },
+        () => resolve(null),
+      )
+    } catch {
+      resolve(null)
+    }
+  })
 }
 
 // Play a slice of a recorded sample.
@@ -867,7 +939,16 @@ function shoot() {
 
 function speakTitTar(text: string) {
   if (muted || bubblesMuted) return
-  bubbleSpeak(text, 0.6, 1.0) // TIT-TAR's own deep voice
+  const id = text === '¡Cheetos! ¡Sí!' ? 'tit-cheetos' : 'tit-michelada'
+  if (queueVoiceClip(id, 2)) return
+  bubbleSpeak(text, 0.6, 1.0) // browser voice fallback
+}
+
+// A Torta's recorded line. If the file is missing, the browser voice speaks it.
+function speakTorta(t: Torta, suffix: string, text: string, maxQueued = 2) {
+  if (muted || bubblesMuted) return
+  if (queueVoiceClip(`torta${t.id + 1}-${suffix}`, maxQueued)) return
+  bubbleSpeak(text, t.voicePitch, t.voiceRate)
 }
 
 function collectItem(item: Item) {
@@ -897,7 +978,7 @@ function hitTorta(t: Torta) {
     addText(t.x, t.y - 72, '¡TORTA ATRAPADA! +500', '#ff9ccf')
     bumpStat('tortas')
     sfx.catchTorta()
-    bubbleSpeak('¡Ay, papi!', t.voicePitch, t.voiceRate)
+    speakTorta(t, 'aypapi', '¡Ay, papi!')
     if (caughtCount >= tortas.length) winIn = 1.4
   } else {
     const missing: string[] = []
@@ -909,7 +990,8 @@ function hitTorta(t: Torta) {
     addText(t.x, t.y - 70, 'MISS!', '#ffd34d')
     bumpStat('tortaHit')
     sfx.deny()
-    bubbleSpeak(t.bubble, t.voicePitch, t.voiceRate)
+    const want = inv.cheetos === 0 && inv.michelada === 0 ? 'want-both' : inv.cheetos === 0 ? 'want-cheetos' : 'want-michelada'
+    speakTorta(t, want, t.bubble)
   }
 }
 
@@ -1012,8 +1094,76 @@ function exciteTortas() {
   speakExcited()
 }
 
-// Speech queue: a line always waits for the line before it, so a character
-// never cuts another character off.
+// Recorded speech queue: a line always waits for the line before it, so a
+// character never cuts another character off.
+let voiceBusy = false
+let voiceQueued = 0
+let voiceNonce = 0
+let voiceSrc: AudioBufferSourceNode | null = null
+const voiceWaiters: string[] = []
+
+function queueVoiceClip(id: string, maxQueued: number): boolean {
+  if (muted || !ac) return false
+  if (!rawVoiceClips[id] && !voiceClips[id]) return false // no file: use the browser voice
+  if (voiceBusy) {
+    if (voiceQueued >= maxQueued) return true // queue full: skip this line
+    voiceQueued++
+    voiceWaiters.push(id)
+    return true
+  }
+  voiceBusy = true
+  void playVoiceClip(id, voiceNonce)
+  return true
+}
+
+async function playVoiceClip(id: string, nonce: number) {
+  const buf = await decodeVoiceClip(id)
+  if (nonce !== voiceNonce) return
+  if (!buf || !ac || muted) {
+    finishVoiceClip(nonce)
+    return
+  }
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  const gain = ac.createGain()
+  gain.gain.value = 1 // same loudness as the browser voice
+  src.connect(gain)
+  gain.connect(ac.destination)
+  voiceSrc = src
+  src.onended = () => finishVoiceClip(nonce)
+  src.start()
+}
+
+function finishVoiceClip(nonce: number) {
+  if (nonce !== voiceNonce) return
+  voiceSrc = null
+  const next = voiceWaiters.shift()
+  if (next) {
+    voiceQueued = Math.max(0, voiceQueued - 1)
+    void playVoiceClip(next, nonce)
+  } else {
+    voiceBusy = false
+  }
+}
+
+function cancelVoice() {
+  voiceNonce++
+  voiceWaiters.length = 0
+  voiceQueued = 0
+  voiceBusy = false
+  const src = voiceSrc
+  voiceSrc = null
+  if (src) {
+    src.onended = null
+    try {
+      src.stop()
+    } catch {
+      // already stopped
+    }
+  }
+}
+
+// Text-to-speech queue (fallback when a recorded voice file is missing).
 function queueSpeak(u: SpeechSynthesisUtterance, maxQueued: number): boolean {
   const synth = window.speechSynthesis
   if (!synth) return false
@@ -1034,6 +1184,7 @@ function queueSpeak(u: SpeechSynthesisUtterance, maxQueued: number): boolean {
 
 function cancelSpeech() {
   speechQueue = 0
+  cancelVoice()
   try {
     window.speechSynthesis?.cancel()
   } catch {
@@ -1045,11 +1196,19 @@ function cancelSpeech() {
 function speakExcited() {
   if (muted || bubblesMuted) return
   try {
-    const synth = window.speechSynthesis
-    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
-    const pick = pickVoice('torta')
+    let synthReady = false
+    let synth: SpeechSynthesis | null = null
+    let pick: SpeechSynthesisVoice | undefined
     for (const t of tortas) {
       if (t.caught) continue
+      const mi = Math.max(0, MATING_CALLS.indexOf(t.bubble))
+      if (queueVoiceClip(`torta${t.id + 1}-mating-${mi}`, 8)) continue
+      if (!synthReady) {
+        synthReady = true
+        synth = window.speechSynthesis
+        pick = pickVoice('torta')
+      }
+      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') continue
       const u = new SpeechSynthesisUtterance(t.bubble)
       if (pick) {
         u.voice = pick
@@ -1247,7 +1406,7 @@ function update(dt: number) {
         t.bubble = TAUNTS[idx]
         t.bubbleT = 3
         t.tauntT = 4.2 + Math.random() * 2.2
-        bubbleSpeak(t.bubble, t.voicePitch, t.voiceRate)
+        speakTorta(t, `taunt-${idx}`, t.bubble)
       }
     } else if (t.tauntT > 1.4) {
       t.tauntT = 1.4
@@ -2745,6 +2904,7 @@ function deepUtterance(text: string): SpeechSynthesisUtterance | null {
 function speakIntro() {
   if (muted) return
   cancelSpeech()
+  if (queueVoiceClip('intro', 1)) return
   const u = deepUtterance(INTRO_LINE)
   if (!u) return
   introUtterance = u
@@ -2759,6 +2919,7 @@ function speakIntro() {
 // than the slow announcer intro (natural male voice, gentler pitch and rate).
 function speakDeep(text: string) {
   if (muted || bubblesMuted) return
+  if (text === BARN_LINE && queueVoiceClip('tit-safe', 2)) return
   try {
     const synth = window.speechSynthesis
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
@@ -2791,7 +2952,7 @@ function touchBarn() {
   spawnParticles(player.x, player.y - 34, ['#ff2d55', '#ff6b9d', '#ffd34d', '#ffffff'], 24, 230, true)
   addText(player.x, player.y - 132, 'AHHHH MY SAFE SPACE!', '#ff6b9d')
   sfx.safeSpace()
-  speakDeep('AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!')
+  speakDeep(BARN_LINE)
 }
 
 function startRun() {
@@ -3161,6 +3322,7 @@ async function boot() {
   resize()
   try {
     void preloadSamples()
+    void preloadVoiceClips()
     const keysList = Object.keys(IMG_SRC) as ImgKey[]
     const loaded = await Promise.all(keysList.map((k) => loadImage(IMG_SRC[k])))
     keysList.forEach((k, i) => {
@@ -3230,6 +3392,18 @@ async function boot() {
       },
       get view() {
         return view
+      },
+      get voiceBusy() {
+        return voiceBusy
+      },
+      get voiceQueued() {
+        return voiceQueued
+      },
+      get voiceClipCount() {
+        return Object.keys(voiceClips).length
+      },
+      get voiceRawCount() {
+        return Object.keys(rawVoiceClips).length
       },
     }
   }
