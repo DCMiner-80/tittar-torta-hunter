@@ -395,6 +395,11 @@ kbd {
   margin: 6px 0 0;
   font-size: 13px;
   letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .gh a {
@@ -406,6 +411,25 @@ kbd {
 
 .gh a:hover {
   color: #ffffff;
+}
+
+.gh a.profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(143, 211, 255, 0.45);
+  color: #8fd3ff;
+  text-decoration: none;
+}
+
+.gh a.profile:hover {
+  background: rgba(143, 211, 255, 0.2);
+  color: #ffffff;
+  border-color: #ffffff;
 }
 
 /* ---------- Win card ---------- */
