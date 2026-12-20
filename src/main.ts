@@ -76,6 +76,7 @@ interface Torta {
   bob: number
   voicePitch: number
   voiceRate: number
+  excitedT: number // time left of the excited mating-call state
 }
 
 interface Bacon {
@@ -151,6 +152,13 @@ const TAUNTS = [
   'You Need More Than Tacos For This Torta',
 ]
 
+// What the Tortas squeal when TIT-TAR shoots a bacon slice.
+const MATING_CALLS = [
+  '¡Oink! ¡Oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
+  '¡Oink oink! ¡Buuurp! ¡Ven a mí, tocinito!',
+  '¡Burp! ¡Oink! ¡Ese tocino me pone loca!',
+  '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
+]
 
 const HOUSE_TONES = [
   { wall: '#ecd9b0', roof: '#b5502e' },
@@ -320,6 +328,65 @@ function tone(freq: number, freq2: number, dur: number, type: OscillatorType, vo
   o.stop(t0 + dur + 0.03)
 }
 
+// Low, wobbly growl for pig grunts and burps.
+function growl(freq: number, freq2: number, dur: number, vol: number, delay = 0, wobble = 0) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + delay
+  const o = ac.createOscillator()
+  o.type = 'sawtooth'
+  o.frequency.setValueAtTime(freq, t0)
+  o.frequency.exponentialRampToValueAtTime(Math.max(25, freq2), t0 + dur)
+  const f = ac.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.setValueAtTime(900, t0)
+  f.frequency.exponentialRampToValueAtTime(300, t0 + dur)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  o.connect(f)
+  f.connect(g)
+  g.connect(ac.destination)
+  o.start(t0)
+  o.stop(t0 + dur + 0.05)
+  if (wobble > 0) {
+    const lfo = ac.createOscillator()
+    const lg = ac.createGain()
+    lfo.type = 'sine'
+    lfo.frequency.setValueAtTime(wobble, t0)
+    lg.gain.setValueAtTime(freq * 0.13, t0)
+    lfo.connect(lg)
+    lg.connect(o.frequency)
+    lfo.start(t0)
+    lfo.stop(t0 + dur + 0.05)
+  }
+}
+
+// Short band-passed noise burst for the snort in a grunt.
+function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + delay
+  const len = Math.max(1, Math.floor(ac.sampleRate * dur))
+  const buf = ac.createBuffer(1, len, ac.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  const f = ac.createBiquadFilter()
+  f.type = 'bandpass'
+  f.frequency.setValueAtTime(freq, t0)
+  f.Q.setValueAtTime(q, t0)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  src.connect(f)
+  f.connect(g)
+  g.connect(ac.destination)
+  src.start(t0)
+  src.stop(t0 + dur + 0.03)
+}
+
 const sfx = {
   shoot: () => tone(540, 170, 0.09, 'triangle', 0.11),
   collect: () => {
@@ -346,6 +413,24 @@ const sfx = {
   stroke: () => {
     tone(190, 70, 0.5, 'sawtooth', 0.12)
     tone(120, 55, 0.45, 'square', 0.08, 0.2)
+  },
+  // A bacon slice is shot: pop, then the Tortas' excited pig grunts and burps.
+  baconPop: () => {
+    tone(150, 55, 0.14, 'sawtooth', 0.09)
+    tone(660, 1040, 0.1, 'triangle', 0.12, 0.02)
+  },
+  excited: () => {
+    // oink oink ... buuurp ... oink, burp
+    growl(215, 120, 0.11, 0.16, 0, 38)
+    noiseBurst(0.09, 0.07, 0, 900)
+    growl(255, 130, 0.13, 0.16, 0.16, 44)
+    noiseBurst(0.09, 0.07, 0.16, 950)
+    growl(120, 60, 0.5, 0.2, 0.38, 24)
+    noiseBurst(0.42, 0.09, 0.4, 320, 0.7)
+    growl(235, 125, 0.11, 0.13, 1.02, 40)
+    noiseBurst(0.08, 0.06, 1.02, 900)
+    growl(112, 58, 0.38, 0.17, 1.2, 26)
+    noiseBurst(0.32, 0.08, 1.22, 300, 0.7)
   },
 }
 
@@ -464,6 +549,7 @@ function resetWorld() {
       bob: rng() * TAU,
       voicePitch: TORTA_VOICES[i % TORTA_VOICES.length].pitch,
       voiceRate: TORTA_VOICES[i % TORTA_VOICES.length].rate,
+      excitedT: 0,
     })
   })
 
@@ -672,6 +758,74 @@ function triggerBaconStroke(b: Bacon) {
   startEpisode('bacon')
 }
 
+// Is this point (taco) touching a bacon slice?
+function pointInBacon(x: number, y: number, r: number, b: Bacon) {
+  const dx = x - b.x
+  const dy = y - b.y
+  if (dx * dx + dy * dy > (54 + r) * (54 + r)) return false
+  const c = Math.cos(-b.angle)
+  const s = Math.sin(-b.angle)
+  const lx = dx * c - dy * s
+  const ly = dx * s + dy * c
+  const qx = clamp(lx, -38, 38)
+  const qy = clamp(ly, -16, 16)
+  return Math.hypot(lx - qx, ly - qy) < r + 6
+}
+
+// TIT-TAR shot a bacon slice: it is destroyed and every Torta gets excited.
+function shootBacon(index: number) {
+  const b = bacons[index]
+  if (!b) return
+  bacons.splice(index, 1)
+  spawnParticles(b.x, b.y, ['#ff6b4a', '#ffd0a6', '#b8452a', '#7a2d18'], 18, 230, true)
+  addText(b.x, b.y - 46, '¡TOCINO MUERTO!', '#ffb37a')
+  sfx.baconPop()
+  exciteTortas()
+}
+
+function exciteTortas() {
+  let n = 0
+  for (const t of tortas) {
+    if (t.caught) continue
+    t.discovered = true
+    t.excitedT = 2.8
+    t.bubble = MATING_CALLS[(t.id + Math.floor(Math.random() * MATING_CALLS.length)) % MATING_CALLS.length]
+    t.bubbleT = 2.8
+    t.tauntT = 6
+    spawnParticles(t.x, t.y - 30, ['#ff6fb5', '#ff9ccf', '#ff4d6d', '#ffd34d'], 12, 190, true)
+    n++
+  }
+  if (n === 0) return
+  sfx.excited()
+  speakExcited()
+}
+
+// Queue every excited Torta's mating call one after another in her own voice.
+function speakExcited() {
+  if (muted || bubblesMuted) return
+  try {
+    const synth = window.speechSynthesis
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+    synth.cancel()
+    const pick = pickVoice('torta')
+    for (const t of tortas) {
+      if (t.caught) continue
+      const u = new SpeechSynthesisUtterance(t.bubble)
+      if (pick) {
+        u.voice = pick
+        u.lang = pick.lang
+      }
+      u.pitch = clamp(t.voicePitch, 0.1, 2)
+      u.rate = clamp(t.voiceRate * 1.06, 0.5, 2)
+      u.volume = 1
+      bubbleUtterance = u
+      synth.speak(u)
+    }
+  } catch {
+    // speech is optional
+  }
+}
+
 function updateEcg(dt: number) {
   const bps = episodeT > 0 ? 3.4 : 1.15
   const amp = episodeT > 0 ? 3 : 1
@@ -797,6 +951,15 @@ function update(dt: number) {
         }
       }
     }
+    if (!dead) {
+      for (let bi = bacons.length - 1; bi >= 0; bi--) {
+        if (pointInBacon(tc.x, tc.y, 8, bacons[bi])) {
+          shootBacon(bi)
+          dead = true
+          break
+        }
+      }
+    }
     if (dead) tacos.splice(i, 1)
   }
 
@@ -805,6 +968,13 @@ function update(dt: number) {
     t.bob += dt
     if (t.bubbleT > 0) t.bubbleT -= dt
     if (t.caught) continue
+    // Excited by the smell of shot bacon: hop, squeal, and stay put for a moment.
+    if (t.excitedT > 0) {
+      t.excitedT -= dt
+      if (Math.random() < dt * 10) spawnParticles(t.x + (Math.random() - 0.5) * 54, t.y - 46, ['#ff6fb5', '#ff9ccf'], 1, 110, true)
+      resolveObstacles(t, 32)
+      continue
+    }
     const d = Math.hypot(player.x - t.x, player.y - t.y)
     if (d < DISCOVER_RANGE) t.discovered = true
     // She teases TIT-TAR when he gets close.
@@ -1225,7 +1395,8 @@ function drawSnackIcon(ctx: CanvasRenderingContext2D, kind: ItemKind, x: number,
 function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
   for (const t of tortas) {
     if (!t.discovered) continue
-    const bob = t.caught ? Math.sin(time * 6 + t.id) * 3 : Math.sin(time * 2.4 + t.id * 1.7) * 3
+    const hop = !t.caught && t.excitedT > 0 ? Math.abs(Math.sin(time * 11 + t.id * 1.3)) * 14 : 0
+    const bob = (t.caught ? Math.sin(time * 6 + t.id) * 3 : Math.sin(time * 2.4 + t.id * 1.7) * 3) - hop
     const w = 64
     const h = 116
     const x = t.x - w / 2
@@ -1637,7 +1808,8 @@ function renderTitle() {
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
         <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
-        <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them!</div>
+        <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
+        <div><b class="warn">Shoot bacon:</b> blow up a slice with a taco and all the Tortas get excited and squeal with pig grunts, burps and their mating call.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>

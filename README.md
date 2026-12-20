@@ -84,6 +84,10 @@ Safari). No install is needed.
 - Moving bacon: 10 cooked bacon slices drift and bounce around the barrio.
   They are obstacles: if TIT-TAR touches one, he strokes out at once for the
   full 5 seconds, then the slice bounces away and he gets a short grace period.
+  You can shoot a slice with a taco to destroy it. When a slice is destroyed,
+  all Tortas get excited for a few seconds: they hop, hearts fly, pig grunts
+  and burps play (`sfx.excited`), and each Torta squeals her mating call
+  (`MATING_CALLS`) in her own voice.
 - Hunt timer (heart monitor at the bottom): TIT-TAR must collect a snack or
   catch a Torta at least every 14 seconds. If the timer hits zero he strokes
   out for 5 seconds: the screen shakes, the heart monitor spikes to 240 BPM
