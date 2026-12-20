@@ -137,6 +137,26 @@ const TAUNTS = [
   'You Need More Than Tacos For This Torta',
 ]
 
+// When the computer has no Spanish voice, English lines are spelled the way a
+// Spanish speaker says them, so an English voice still sounds Latina.
+const SAY_ACCENTS: Record<string, string> = {
+  'You Know You Want To Lick My Flaming Hot Cheetos Fingers': 'Yu nou yu uant tu lik mai fléiming jat chítos fínguers',
+  'Come Get A Taste Of This Torta, TIT-TAR': 'Com guet a téist of dis torta, tit tar',
+  'My Michelada Is Hotter Than Your Tacos': 'Mai michelada is játer dan yor tacos',
+  'No Cheetos, No Torta, Mi Amor': 'No chítos, no torta, mi amor',
+  'Catch Me If You Can, Gordito': 'Kach mi if yu kan, gordito',
+  'I Like My Men Like My Cheetos: Flaming Hot': 'Ai laik mai men laik mai chítos: fléiming jat',
+  'Ay Papi, You Could Never Handle This Torta': 'Ai papi, yu kud néver jándol dis torta',
+  'Bring Me Snacks And I Will Think About It': 'Bring mi esnaks and ai uil zink abáut it',
+  'These Red Fingers Are Extra Spicy': 'Dis red fínguers ar ékstra spáisi',
+  'You Need More Than Tacos For This Torta': 'Yu nid mor dan tacos for dis torta',
+  '¡Ay, papi!': '¡Ai, papi!',
+}
+
+function accentLine(text: string) {
+  return SAY_ACCENTS[text] ?? text
+}
+
 const HOUSE_TONES = [
   { wall: '#ecd9b0', roof: '#b5502e' },
   { wall: '#e0977a', roof: '#8f3c22' },
@@ -1558,6 +1578,8 @@ function toggleMute() {
 }
 
 // Voice for every speech bubble. Each Torta has her own pitch and rate.
+// The Tortas try to use a female Spanish voice so they sound Latina; if the
+// computer has none, they use a female English voice with a Spanish accent.
 function speakLine(text: string, pitch: number, rate: number) {
   if (muted || bubblesMuted) return
   try {
@@ -1565,26 +1587,38 @@ function speakLine(text: string, pitch: number, rate: number) {
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
     synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    bubbleUtterance = u
     u.lang = 'en-US'
     u.pitch = clamp(pitch, 0.1, 2)
     u.rate = clamp(rate, 0.5, 2)
     u.volume = 1
-    // Each character picks a fitting system voice: female for the Tortas, a
-    // deep male one for TIT-TAR.
+    const isTorta = pitch >= 0.8 // Tortas have high pitches, TIT-TAR has a deep one
     const voices = synth.getVoices()
+    const langOf = (v: SpeechSynthesisVoice) => v.lang.toLowerCase()
+    const femaleNames =
+      /zira|aria|jenny|samantha|susan|karen|moira|tessa|victoria|sabina|helia|laura|paulina|monica|mónica|luciana|valentina|isabela|camila|marisol|elena|lucia|female/i
+    const maleNames = /guy|david|mark|alex|daniel|fred|albert|christopher|eric|roger|steffan/i
+    let pick: SpeechSynthesisVoice | undefined
     if (voices.length) {
-      const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
-      const maleNames = /guy|david|mark|alex|daniel|fred|albert|christopher|eric|roger|steffan/i
-      const femaleNames = /zira|aria|jenny|samantha|susan|karen|moira|tessa|victoria|female/i
-      let pick: SpeechSynthesisVoice | undefined
-      if (pitch < 0.8) {
-        pick = en.find((v) => maleNames.test(v.name) && !femaleNames.test(v.name)) || en[0] || voices[0]
+      const en = voices.filter((v) => langOf(v).startsWith('en'))
+      if (isTorta) {
+        // First choice: a female Spanish voice.
+        const esFemale = voices.filter((v) => langOf(v).startsWith('es')).find((v) => femaleNames.test(v.name))
+        if (esFemale) {
+          pick = esFemale
+          u.lang = pick.lang
+        } else {
+          // Fallback: female English voice, with the line spelled in a Spanish accent.
+          pick = en.find((v) => femaleNames.test(v.name)) || en[0] || voices[0]
+          u.text = accentLine(text)
+        }
       } else {
-        pick = en.find((v) => femaleNames.test(v.name)) || en[0] || voices[0]
+        pick = en.find((v) => maleNames.test(v.name) && !femaleNames.test(v.name)) || en[0] || voices[0]
       }
       if (pick) u.voice = pick
+    } else if (isTorta) {
+      u.text = accentLine(text)
     }
+    bubbleUtterance = u
     synth.speak(u)
   } catch {
     // Speech is optional; the bubble still shows on screen.
