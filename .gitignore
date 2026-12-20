@@ -1,0 +1,11 @@
+node_modules
+dist
+.tools
+.wrangler
+.DS_Store
+*.log
+.dev.vars
+
+# local chat attachments and app state
+.cloud-attachments
+.freebuff

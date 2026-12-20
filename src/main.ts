@@ -1,0 +1,2039 @@
+import './game.css'
+
+// TIT-TAR the TORTAS HUNTER — a top-down taco shooter.
+// Hunt two hidden Tortas in the barrio, shoot Flamin' Hot Cheetos and
+// Micheladas with tacos to collect them, then hit each Torta with a taco.
+
+const TAU = Math.PI * 2
+const WORLD_W = 2600
+const WORLD_H = 2000
+const ROAD = 150
+const ROAD_RECTS = [
+  { x: 0, y: WORLD_H / 2 - ROAD / 2, w: WORLD_W, h: ROAD },
+  { x: WORLD_W / 2 - ROAD / 2, y: 0, w: ROAD, h: WORLD_H },
+]
+const PLAZA_R = 172
+const PLAYER_SPEED = 255
+const TACO_SPEED = 880
+const TACO_LIFE = 1.05
+const FIRE_COOLDOWN = 0.2
+const ITEMS_PER_KIND = 12
+const DISCOVER_RANGE = 560
+const HUNT_LIMIT = 14 // seconds without a snack before TIT-TAR strokes out
+const STROKE_TIME = 5 // how long the attack lasts
+const ECG_LEN = 150 // samples in the heart monitor trace
+const INTRO_TIME = 2.7 // seconds of the announcer intro when a hunt starts
+const INTRO_LINE = 'The Great TIT-TAR Torta Hunter!'
+let introUtterance: SpeechSynthesisUtterance | null = null // kept alive so the voice is not cut off
+
+const IMG_SRC = {
+  titTar: '/images/tit-tar.jpg',
+  cheetos: '/images/cheetos.png',
+  michelada: '/images/michelada.png',
+  torta1: '/images/torta-1.webp',
+  torta2: '/images/torta-2.png',
+} as const
+type ImgKey = keyof typeof IMG_SRC
+const images = {} as Record<ImgKey, HTMLImageElement>
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+type Obstacle = Rect & { kind: 'house' | 'car' | 'tree'; tone: number }
+
+type ItemKind = 'cheetos' | 'michelada'
+interface Item {
+  kind: ItemKind
+  x: number
+  y: number
+  taken: boolean
+  phase: number
+}
+
+interface Torta {
+  id: number
+  name: string
+  img: ImgKey
+  x: number
+  y: number
+  tx: number
+  ty: number
+  caught: boolean
+  discovered: boolean
+  wanderT: number
+  bubble: string
+  bubbleT: number
+  tauntT: number
+  lastLine: number
+  bob: number
+}
+
+interface Taco {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  angle: number
+  life: number
+}
+
+interface Particle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  max: number
+  color: string
+  size: number
+  heart?: boolean
+}
+
+interface FloatText {
+  x: number
+  y: number
+  text: string
+  color: string
+  life: number
+  max: number
+}
+
+type Phase = 'title' | 'playing' | 'won'
+
+const TORTA_DEFS: { name: string; img: ImgKey }[] = [
+  { name: 'TORTA #1', img: 'torta1' },
+  { name: 'TORTA #2', img: 'torta2' },
+  { name: 'TORTA #3', img: 'torta1' },
+  { name: 'TORTA #4', img: 'torta2' },
+  { name: 'TORTA #5', img: 'torta1' },
+]
+
+// What the Tortas tease TIT-TAR with when he gets close.
+const TAUNTS = [
+  'You Know You Want To Lick My Flaming Hot Cheetos Fingers',
+  'Come Get A Taste Of This Torta, TIT-TAR',
+  'My Michelada Is Hotter Than Your Tacos',
+  'No Cheetos, No Torta, Mi Amor',
+  'Catch Me If You Can, Gordito',
+  'I Like My Men Like My Cheetos: Flaming Hot',
+  'Ay Papi, You Could Never Handle This Torta',
+  'Bring Me Snacks And I Will Think About It',
+  'These Red Fingers Are Extra Spicy',
+  'You Need More Than Tacos For This Torta',
+]
+
+const HOUSE_TONES = [
+  { wall: '#ecd9b0', roof: '#b5502e' },
+  { wall: '#e0977a', roof: '#8f3c22' },
+  { wall: '#a9c7cf', roof: '#a8452b' },
+  { wall: '#e6b4ad', roof: '#983f2a' },
+  { wall: '#c3d6a6', roof: '#b0582f' },
+  { wall: '#f0d9a0', roof: '#7d3a26' },
+]
+const CAR_TONES = ['#c8402f', '#2f8f8a', '#e3b23c', '#3e5fa8', '#d6d6d6', '#7b4a9e']
+const ITEM_COLORS: Record<ItemKind, string[]> = {
+  cheetos: ['#ff9d2e', '#e33b2e', '#ffd84d', '#ff6a1e'],
+  michelada: ['#3a7bd5', '#ff6b2c', '#ffd84d', '#e8f1ff'],
+}
+
+// ---------- state ----------
+
+let phase: Phase = 'title'
+let obstacles: Obstacle[] = []
+let items: Item[] = []
+let tortas: Torta[] = []
+let tacos: Taco[] = []
+let particles: Particle[] = []
+let texts: FloatText[] = []
+const inv: Record<ItemKind, number> = { cheetos: 0, michelada: 0 }
+let totalCheetos = 0
+let totalMichelada = 0
+let score = 0
+let lastBonus = 0
+let elapsed = 0
+let caughtCount = 0
+let winIn = 0
+let huntT = HUNT_LIMIT
+let introT = 0
+let episodeT = 0
+let alarmT = 0
+let ecgTime = 0
+let ecgSamples: number[] = new Array(ECG_LEN).fill(0)
+const player = { x: WORLD_W / 2, y: WORLD_H / 2 + 30, r: 22, aim: 0, cool: 0, walk: 0, moving: false }
+const cam = { x: player.x, y: player.y }
+const view = { w: 1, h: 1, dpr: 1, zoom: 1 }
+const keys = new Set<string>()
+const mouse = { x: 0, y: 0, down: false }
+const touch = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 }
+let animTime = 0
+let muted = false
+let best = 0
+try {
+  best = Number(localStorage.getItem('tittar-best') ?? 0) || 0
+} catch {
+  best = 0
+}
+
+// ---------- helpers ----------
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function hash2(x: number, y: number) {
+  let h = (x * 374761393 + y * 668265263) | 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
+}
+
+function rectsOverlap(a: Rect, b: Rect, pad = 0) {
+  return a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y
+}
+
+function hitsObstacle(x: number, y: number, r: number) {
+  for (const o of obstacles) {
+    const cx = clamp(x, o.x, o.x + o.w)
+    const cy = clamp(y, o.y, o.y + o.h)
+    const dx = x - cx
+    const dy = y - cy
+    if (dx * dx + dy * dy < r * r) return true
+  }
+  return false
+}
+
+function resolveObstacles(body: { x: number; y: number }, r: number) {
+  for (const o of obstacles) {
+    const cx = clamp(body.x, o.x, o.x + o.w)
+    const cy = clamp(body.y, o.y, o.y + o.h)
+    const dx = body.x - cx
+    const dy = body.y - cy
+    const d2 = dx * dx + dy * dy
+    if (d2 >= r * r) continue
+    if (d2 > 0.0001) {
+      const d = Math.sqrt(d2)
+      body.x += (dx / d) * (r - d)
+      body.y += (dy / d) * (r - d)
+    } else {
+      // Center is inside the rect: push out through the nearest side.
+      const left = body.x - o.x
+      const right = o.x + o.w - body.x
+      const top = body.y - o.y
+      const bottom = o.y + o.h - body.y
+      const m = Math.min(left, right, top, bottom)
+      if (m === left) body.x = o.x - r
+      else if (m === right) body.x = o.x + o.w + r
+      else if (m === top) body.y = o.y - r
+      else body.y = o.y + o.h + r
+    }
+  }
+  body.x = clamp(body.x, 40, WORLD_W - 40)
+  body.y = clamp(body.y, 40, WORLD_H - 40)
+}
+
+function formatTime(t: number) {
+  const m = Math.floor(t / 60)
+  const s = Math.floor(t % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+// One heartbeat shape: small P wave, sharp QRS spike, rounded T wave.
+function ecgValue(phase: number) {
+  const g = (c: number, w: number, a: number) => {
+    const d = (phase - c) / w
+    return a * Math.exp(-d * d)
+  }
+  return g(0.16, 0.04, 0.16) - g(0.27, 0.018, 0.2) + g(0.31, 0.016, 1) - g(0.36, 0.02, 0.3) + g(0.6, 0.07, 0.24)
+}
+
+// ---------- sound ----------
+
+let ac: AudioContext | null = null
+
+function ensureAudio() {
+  if (!ac) {
+    try {
+      ac = new AudioContext()
+    } catch {
+      ac = null
+    }
+  }
+  if (ac && ac.state === 'suspended') void ac.resume()
+}
+
+function tone(freq: number, freq2: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + delay
+  const o = ac.createOscillator()
+  const g = ac.createGain()
+  o.type = type
+  o.frequency.setValueAtTime(freq, t0)
+  o.frequency.exponentialRampToValueAtTime(Math.max(30, freq2), t0 + dur)
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  o.connect(g)
+  g.connect(ac.destination)
+  o.start(t0)
+  o.stop(t0 + dur + 0.03)
+}
+
+const sfx = {
+  shoot: () => tone(540, 170, 0.09, 'triangle', 0.11),
+  collect: () => {
+    tone(880, 880, 0.09, 'sine', 0.15)
+    tone(1320, 1320, 0.14, 'sine', 0.15, 0.07)
+  },
+  splat: () => tone(150, 60, 0.1, 'sawtooth', 0.06),
+  deny: () => {
+    tone(220, 150, 0.14, 'square', 0.06)
+    tone(180, 120, 0.16, 'square', 0.06, 0.12)
+  },
+  catchTorta: () => {
+    ;[523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.16, i * 0.09))
+  },
+  win: () => {
+    ;[523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, f, 0.26, 'triangle', 0.16, i * 0.1))
+  },
+  alarm: () => tone(1040, 880, 0.08, 'square', 0.045),
+  intro: () => {
+    ;[196, 247, 294, 392].forEach((f, i) => tone(f, f, 0.24, 'triangle', 0.1, i * 0.13))
+    tone(523, 523, 0.55, 'triangle', 0.11, 0.55)
+    tone(659, 659, 0.55, 'triangle', 0.09, 0.55)
+  },
+  stroke: () => {
+    tone(190, 70, 0.5, 'sawtooth', 0.12)
+    tone(120, 55, 0.45, 'square', 0.08, 0.2)
+  },
+}
+
+// ---------- world generation ----------
+
+function resetWorld() {
+  const rng = mulberry32((Math.random() * 1e9) | 0)
+  obstacles = []
+  items = []
+  tacos = []
+  particles = []
+  texts = []
+  tortas = []
+  inv.cheetos = 0
+  inv.michelada = 0
+  score = 0
+  lastBonus = 0
+  elapsed = 0
+  caughtCount = 0
+  winIn = 0
+  huntT = HUNT_LIMIT
+  introT = 0
+  episodeT = 0
+  alarmT = 0
+  ecgTime = 0
+  ecgSamples = new Array(ECG_LEN).fill(0)
+  app.classList.remove('quake')
+  player.x = WORLD_W / 2
+  player.y = WORLD_H / 2 + 30
+  player.aim = -Math.PI / 2
+  player.cool = 0
+  player.walk = 0
+  player.moving = false
+  cam.x = player.x
+  cam.y = player.y
+  keys.clear()
+  mouse.down = false
+  touch.id = -1
+
+  const blocked = (r: Rect, pad: number) =>
+    ROAD_RECTS.some((road) => rectsOverlap(r, road, pad)) ||
+    Math.hypot(r.x + r.w / 2 - player.x, r.y + r.h / 2 - player.y) < PLAZA_R + Math.max(r.w, r.h) / 2 + pad
+
+  const tryPlace = (kind: Obstacle['kind'], w: number, h: number, pad: number, tone: number) => {
+    for (let i = 0; i < 90; i++) {
+      const r: Rect = {
+        x: 60 + rng() * (WORLD_W - 120 - w),
+        y: 60 + rng() * (WORLD_H - 120 - h),
+        w,
+        h,
+      }
+      const o: Obstacle = { ...r, kind, tone }
+      if (blocked(r, pad)) continue
+      if (obstacles.some((other) => rectsOverlap(r, other, 40))) continue
+      obstacles.push(o)
+      return true
+    }
+    return false
+  }
+
+  for (let i = 0; i < 12; i++) {
+    tryPlace('house', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * HOUSE_TONES.length))
+  }
+  for (let i = 0; i < 9; i++) {
+    const vertical = rng() < 0.5
+    tryPlace('car', vertical ? 58 : 112, vertical ? 112 : 58, 4, Math.floor(rng() * CAR_TONES.length))
+  }
+  for (let i = 0; i < 20; i++) {
+    tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
+  }
+
+  // Tortas: far from TIT-TAR, spread out from each other, never inside a house.
+  const tortaSpots: { x: number; y: number }[] = []
+  for (let i = 0; i < TORTA_DEFS.length; i++) {
+    for (let tries = 0; tries < 900; tries++) {
+      const x = 140 + rng() * (WORLD_W - 280)
+      const y = 140 + rng() * (WORLD_H - 280)
+      const dStart = Math.hypot(x - player.x, y - player.y)
+      if (dStart < 560 || dStart > 1750) continue
+      if (hitsObstacle(x, y, 52)) continue
+      if (tortaSpots.some((s) => Math.hypot(s.x - x, s.y - y) < 470)) continue
+      tortaSpots.push({ x, y })
+      break
+    }
+    if (tortaSpots.length <= i) {
+      // Fallback: any free spot away from the other Tortas.
+      for (let tries = 0; tries < 500 && tortaSpots.length <= i; tries++) {
+        const x = 140 + rng() * (WORLD_W - 280)
+        const y = 140 + rng() * (WORLD_H - 280)
+        if (hitsObstacle(x, y, 52)) continue
+        if (tortaSpots.some((s) => Math.hypot(s.x - x, s.y - y) < 220)) continue
+        tortaSpots.push({ x, y })
+      }
+      if (tortaSpots.length <= i) tortaSpots.push({ x: 200 + i * 300, y: 200 })
+    }
+  }
+  TORTA_DEFS.forEach((def, i) => {
+    const s = tortaSpots[i]
+    tortas.push({
+      id: i,
+      name: def.name,
+      img: def.img,
+      x: s.x,
+      y: s.y,
+      tx: s.x,
+      ty: s.y,
+      caught: false,
+      discovered: false,
+      wanderT: 0,
+      bubble: '',
+      bubbleT: 0,
+      tauntT: 0.8 + rng() * 1.6,
+      lastLine: -1,
+      bob: rng() * TAU,
+    })
+  })
+
+  // Snacks: 9 Cheetos and 9 Micheladas spread over the whole barrio.
+  const spots: { x: number; y: number }[] = []
+  const pickSpot = (minFromStart: number) => {
+    for (let tries = 0; tries < 500; tries++) {
+      const x = 90 + rng() * (WORLD_W - 180)
+      const y = 90 + rng() * (WORLD_H - 180)
+      if (Math.hypot(x - player.x, y - player.y) < minFromStart) continue
+      if (hitsObstacle(x, y, 48)) continue
+      if (spots.some((s) => Math.hypot(s.x - x, s.y - y) < 165)) continue
+      spots.push({ x, y })
+      return
+    }
+    spots.push({ x: 120 + rng() * (WORLD_W - 240), y: 120 + rng() * (WORLD_H - 240) })
+  }
+  for (let i = 0; i < ITEMS_PER_KIND * 2; i++) pickSpot(i < 3 ? 340 : 220)
+  // Shuffle kinds so both snacks are spread evenly.
+  const kinds: ItemKind[] = []
+  for (let i = 0; i < ITEMS_PER_KIND; i++) kinds.push('cheetos', 'michelada')
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[kinds[i], kinds[j]] = [kinds[j], kinds[i]]
+  }
+  totalCheetos = ITEMS_PER_KIND
+  totalMichelada = ITEMS_PER_KIND
+  spots.forEach((s, i) => {
+    items.push({ kind: kinds[i], x: s.x, y: s.y, taken: false, phase: rng() * TAU })
+  })
+}
+
+// ---------- gameplay ----------
+
+function spawnParticles(x: number, y: number, colors: string[], n: number, speed = 180, heart = false) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU
+    const v = speed * (0.35 + Math.random() * 0.85)
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+      life: 0.45 + Math.random() * 0.45,
+      max: 0.9,
+      color: colors[i % colors.length],
+      size: heart ? 12 + Math.random() * 8 : 3 + Math.random() * 5,
+      heart,
+    })
+  }
+}
+
+function addText(x: number, y: number, text: string, color: string) {
+  texts.push({ x, y, text, color, life: 1.2, max: 1.2 })
+}
+
+function shoot() {
+  player.cool = FIRE_COOLDOWN
+  const dx = Math.cos(player.aim)
+  const dy = Math.sin(player.aim)
+  tacos.push({
+    x: player.x + dx * 44,
+    y: player.y - 12 + dy * 42,
+    vx: dx * TACO_SPEED,
+    vy: dy * TACO_SPEED,
+    angle: player.aim,
+    life: TACO_LIFE,
+  })
+  spawnParticles(player.x + dx * 48, player.y - 12 + dy * 46, ['#ffe066', '#f7b733'], 3, 70)
+  sfx.shoot()
+}
+
+function collectItem(item: Item) {
+  item.taken = true
+  inv[item.kind]++
+  huntT = HUNT_LIMIT
+  score += 50
+  spawnParticles(item.x, item.y, ITEM_COLORS[item.kind], 12, 210)
+  addText(item.x, item.y - 28, item.kind === 'cheetos' ? '+50 ¡CHEETOS!' : '+50 ¡MICHELADA!', '#fff3c4')
+  bumpStat(item.kind)
+  sfx.collect()
+}
+
+function hitTorta(t: Torta) {
+  if (t.caught) return
+  if (inv.cheetos > 0 && inv.michelada > 0) {
+    inv.cheetos--
+    inv.michelada--
+    t.caught = true
+    t.discovered = true
+    t.bubbleT = 0
+    caughtCount++
+    huntT = HUNT_LIMIT
+    score += 500
+    spawnParticles(t.x, t.y - 10, ['#ff6fb5', '#ff9ccf', '#ffd34d', '#ff4757'], 18, 230, true)
+    addText(t.x, t.y - 72, '¡TORTA ATRAPADA! +500', '#ff9ccf')
+    bumpStat('tortas')
+    sfx.catchTorta()
+    if (caughtCount >= tortas.length) winIn = 1.4
+  } else {
+    const missing: string[] = []
+    if (inv.cheetos === 0) missing.push('CHEETOS')
+    if (inv.michelada === 0) missing.push('MICHELADA')
+    t.bubble = `¡QUIERO ${missing.join(' Y ')}!`
+    t.bubbleT = 2
+    spawnParticles(t.x, t.y - 6, ['#ffd34d', '#f7b733'], 6, 120)
+    addText(t.x, t.y - 70, 'MISS!', '#ffd34d')
+    bumpStat('tortaHit')
+    sfx.deny()
+  }
+}
+
+function pickAutoTarget(): { x: number; y: number } | null {
+  const res: { best: { x: number; y: number; s: number } | null } = { best: null }
+  const consider = (x: number, y: number, bias: number) => {
+    const d = Math.hypot(x - player.x, y - player.y)
+    if (d > 640) return
+    const s = d + bias
+    if (!res.best || s < res.best.s) res.best = { x, y, s }
+  }
+  for (const it of items) if (!it.taken) consider(it.x, it.y, 0)
+  if (inv.cheetos > 0 && inv.michelada > 0) {
+    for (const t of tortas) if (!t.caught) consider(t.x, t.y, -140)
+  }
+  return res.best ? { x: res.best.x, y: res.best.y } : null
+}
+
+function updateFx(dt: number) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    p.vx *= 1 - 2.4 * dt
+    p.vy *= 1 - 2.4 * dt
+    if (p.heart) p.vy -= 30 * dt
+    p.life -= dt
+    if (p.life <= 0) particles.splice(i, 1)
+  }
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const t = texts[i]
+    t.y -= 46 * dt
+    t.life -= dt
+    if (t.life <= 0) texts.splice(i, 1)
+  }
+}
+
+function startEpisode() {
+  episodeT = STROKE_TIME
+  alarmT = 0
+  app.classList.add('quake')
+  spawnParticles(player.x, player.y - 40, ['#ff4d4d', '#ff8c8c'], 10, 160, true)
+  addText(player.x, player.y - 126, '¡AY, MI CORAZÓN!', '#ff6b6b')
+  sfx.stroke()
+}
+
+function updateEcg(dt: number) {
+  const bps = episodeT > 0 ? 3.4 : 1.15
+  const amp = episodeT > 0 ? 3 : 1
+  const steps = Math.max(1, Math.round(dt * 120))
+  for (let i = 0; i < steps; i++) {
+    ecgTime += 1 / 120
+    const ph = (ecgTime * bps) % 1
+    let v = ecgValue(ph) * amp
+    if (episodeT > 0) v += (Math.random() - 0.5) * 0.55 * Math.abs(Math.sin(ecgTime * 37))
+    ecgSamples.push(v)
+  }
+  while (ecgSamples.length > ECG_LEN) ecgSamples.shift()
+}
+
+function update(dt: number) {
+  animTime += dt
+  updateFx(dt)
+  updateEcg(dt)
+  if (phase !== 'playing') return
+
+  // --- announcer intro: the world waits until the title finishes ---
+  if (introT > 0) {
+    introT -= dt
+    if (introT <= 0) {
+      introT = 0
+      hudEl.classList.remove('intro')
+    }
+    updateCamera()
+    return
+  }
+
+  if (caughtCount < tortas.length) elapsed += dt
+
+  // --- hunt timer: a snack every HUNT_LIMIT seconds, or TIT-TAR strokes out ---
+  if (episodeT > 0) {
+    episodeT -= dt
+    alarmT -= dt
+    if (alarmT <= 0) {
+      alarmT = 0.24
+      sfx.alarm()
+    }
+    if (episodeT <= 0) {
+      episodeT = 0
+      huntT = HUNT_LIMIT
+      app.classList.remove('quake')
+    }
+  } else if (winIn <= 0) {
+    huntT -= dt
+    if (huntT <= 0) startEpisode()
+  }
+
+  // --- move TIT-TAR ---
+  let mx = 0
+  let my = 0
+  if (keys.has('KeyW') || keys.has('ArrowUp')) my -= 1
+  if (keys.has('KeyS') || keys.has('ArrowDown')) my += 1
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1
+  if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1
+  if (touch.id >= 0) {
+    mx = touch.dx
+    my = touch.dy
+  }
+  const mlen = Math.hypot(mx, my)
+  if (mlen > 1) {
+    mx /= mlen
+    my /= mlen
+  }
+  player.moving = mlen > 0.05
+  if (player.moving) player.walk += dt
+  // He is slow and shaky during the attack.
+  const moveSpeed = episodeT > 0 ? PLAYER_SPEED * 0.55 : PLAYER_SPEED
+  player.x += mx * moveSpeed * dt
+  player.y += my * moveSpeed * dt
+  resolveObstacles(player, player.r)
+
+  // --- aim and fire ---
+  const autoTarget = touch.id >= 0 ? pickAutoTarget() : null
+  if (touch.id >= 0) {
+    if (autoTarget) player.aim = Math.atan2(autoTarget.y - player.y, autoTarget.x - player.x)
+    else if (mlen > 0.15) player.aim = Math.atan2(my, mx)
+  } else {
+    const wx = cam.x + (mouse.x - view.w / 2) / view.zoom
+    const wy = cam.y + (mouse.y - view.h / 2) / view.zoom
+    player.aim = Math.atan2(wy - player.y, wx - player.x)
+  }
+  player.cool -= dt
+  const wantFire = episodeT <= 0 && (mouse.down || keys.has('Space') || (touch.id >= 0 && autoTarget !== null))
+  if (wantFire && player.cool <= 0) shoot()
+
+  // --- tacos ---
+  for (let i = tacos.length - 1; i >= 0; i--) {
+    const tc = tacos[i]
+    tc.x += tc.vx * dt
+    tc.y += tc.vy * dt
+    tc.life -= dt
+    let dead = false
+    if (tc.life <= 0 || tc.x < 0 || tc.y < 0 || tc.x > WORLD_W || tc.y > WORLD_H) {
+      dead = true
+    } else if (hitsObstacle(tc.x, tc.y, 7)) {
+      spawnParticles(tc.x, tc.y, ['#f7b733', '#8a4b22', '#5eb130', '#d9382b'], 6, 130)
+      sfx.splat()
+      dead = true
+    }
+    if (!dead) {
+      for (const it of items) {
+        if (it.taken) continue
+        if (Math.hypot(it.x - tc.x, it.y - tc.y) < 30) {
+          collectItem(it)
+          dead = true
+          break
+        }
+      }
+    }
+    if (!dead) {
+      for (const t of tortas) {
+        if (t.caught) continue
+        if (Math.hypot(t.x - tc.x, t.y - tc.y) < 40) {
+          hitTorta(t)
+          dead = true
+          break
+        }
+      }
+    }
+    if (dead) tacos.splice(i, 1)
+  }
+
+  // --- tortas ---
+  for (const t of tortas) {
+    t.bob += dt
+    if (t.bubbleT > 0) t.bubbleT -= dt
+    if (t.caught) continue
+    const d = Math.hypot(player.x - t.x, player.y - t.y)
+    if (d < DISCOVER_RANGE) t.discovered = true
+    // She teases TIT-TAR when he gets close.
+    if (t.discovered && d < 540) {
+      t.tauntT -= dt
+      if (t.tauntT <= 0 && t.bubbleT <= 0) {
+        let idx = Math.floor(Math.random() * TAUNTS.length)
+        if (idx === t.lastLine) idx = (idx + 1) % TAUNTS.length
+        t.lastLine = idx
+        t.bubble = TAUNTS[idx]
+        t.bubbleT = 3
+        t.tauntT = 4.2 + Math.random() * 2.2
+      }
+    } else if (t.tauntT > 1.4) {
+      t.tauntT = 1.4
+    }
+    const canCatch = inv.cheetos > 0 && inv.michelada > 0
+    const fleeing = !canCatch && d < 330 && d > 1
+    if (fleeing) {
+      const sp = 150
+      t.x -= ((player.x - t.x) / d) * sp * dt
+      t.y -= ((player.y - t.y) / d) * sp * dt
+      t.tx = t.x
+      t.ty = t.y
+    } else {
+      t.wanderT -= dt
+      if (t.wanderT <= 0 || Math.hypot(t.tx - t.x, t.ty - t.y) < 12) {
+        for (let tries = 0; tries < 12; tries++) {
+          const nx = clamp(t.x + (Math.random() - 0.5) * 620, 120, WORLD_W - 120)
+          const ny = clamp(t.y + (Math.random() - 0.5) * 620, 120, WORLD_H - 120)
+          if (!hitsObstacle(nx, ny, 46)) {
+            t.tx = nx
+            t.ty = ny
+            break
+          }
+        }
+        t.wanderT = 2 + Math.random() * 2.2
+      }
+      const tdx = t.tx - t.x
+      const tdy = t.ty - t.y
+      const tl = Math.hypot(tdx, tdy)
+      if (tl > 1) {
+        const step = Math.min(tl, 64 * dt)
+        t.x += (tdx / tl) * step
+        t.y += (tdy / tl) * step
+      }
+    }
+    resolveObstacles(t, 32)
+  }
+
+  // --- camera ---
+  updateCamera()
+
+  // --- win ---
+  if (winIn > 0) {
+    winIn -= dt
+    if (winIn <= 0) finishRun()
+  }
+}
+
+function finishRun() {
+  phase = 'won'
+  episodeT = 0
+  app.classList.remove('quake')
+  lastBonus = Math.max(0, 900 - Math.floor(elapsed) * 5)
+  score += lastBonus
+  if (score > best) {
+    best = score
+    try {
+      localStorage.setItem('tittar-best', String(best))
+    } catch {
+      // ignore storage failures
+    }
+  }
+  sfx.win()
+  hudEl.classList.remove('on')
+  renderWin()
+  overlayEl.classList.add('on')
+}
+
+// ---------- drawing ----------
+
+function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number) {
+  ctx.fillStyle = '#243029'
+  ctx.fillRect(left, top, right - left, bottom - top)
+
+  // Grass tufts and pebbles, placed by cell hash so they never move.
+  const cell = 110
+  const gx0 = Math.floor(left / cell)
+  const gx1 = Math.floor(right / cell)
+  const gy0 = Math.floor(top / cell)
+  const gy1 = Math.floor(bottom / cell)
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const h = hash2(gx, gy)
+      const x = gx * cell + hash2(gx + 7, gy) * cell
+      const y = gy * cell + hash2(gx, gy + 11) * cell
+      if (h < 0.55) {
+        ctx.fillStyle = h < 0.28 ? '#2e4034' : '#1d2822'
+        ctx.beginPath()
+        ctx.ellipse(x, y, 14 + h * 16, 7 + h * 8, h * 3, 0, TAU)
+        ctx.fill()
+      } else {
+        ctx.fillStyle = '#1c2620'
+        ctx.beginPath()
+        ctx.arc(x, y, 2 + h * 3, 0, TAU)
+        ctx.arc(x + 7, y + 4, 1.6 + h * 2, 0, TAU)
+        ctx.fill()
+      }
+    }
+  }
+
+  // Roads.
+  for (const r of ROAD_RECTS) {
+    ctx.fillStyle = '#3a3f49'
+    ctx.fillRect(r.x, r.y, r.w, r.h)
+  }
+  ctx.strokeStyle = '#5d626c'
+  ctx.lineWidth = 4
+  ctx.strokeRect(-6, WORLD_H / 2 - ROAD / 2, WORLD_W + 12, ROAD)
+  ctx.strokeRect(WORLD_W / 2 - ROAD / 2, -6, ROAD, WORLD_H + 12)
+
+  // Dashed center lines.
+  ctx.strokeStyle = 'rgba(232,195,65,0.75)'
+  ctx.lineWidth = 6
+  ctx.setLineDash([34, 30])
+  ctx.beginPath()
+  ctx.moveTo(0, WORLD_H / 2)
+  ctx.lineTo(WORLD_W, WORLD_H / 2)
+  ctx.moveTo(WORLD_W / 2, 0)
+  ctx.lineTo(WORLD_W / 2, WORLD_H)
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  // Plaza at the crossroads.
+  const px = WORLD_W / 2
+  const py = WORLD_H / 2
+  ctx.fillStyle = '#7c6850'
+  ctx.beginPath()
+  ctx.arc(px, py, PLAZA_R, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = '#d9c39a'
+  ctx.lineWidth = 10
+  ctx.beginPath()
+  ctx.arc(px, py, PLAZA_R - 8, 0, TAU)
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(217,195,154,0.35)'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(px, py, PLAZA_R * 0.58, 0, TAU)
+  ctx.stroke()
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU
+    const bx = px + Math.cos(a) * (PLAZA_R - 34)
+    const by = py + Math.sin(a) * (PLAZA_R - 34)
+    ctx.fillStyle = i % 2 ? '#ffcf5e' : '#ff8c5a'
+    ctx.beginPath()
+    ctx.arc(bx, by, 6, 0, TAU)
+    ctx.fill()
+  }
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
+function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle) {
+  ctx.save()
+  ctx.translate(o.x, o.y)
+  if (o.kind === 'house') {
+    const tone = HOUSE_TONES[o.tone % HOUSE_TONES.length]
+    const roofH = Math.min(46, o.h * 0.36)
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    roundRect(ctx, 10, 12, o.w, o.h, 8)
+    ctx.fill()
+    // wall
+    ctx.fillStyle = tone.wall
+    ctx.strokeStyle = '#2a1c14'
+    ctx.lineWidth = 3
+    roundRect(ctx, 0, 0, o.w, o.h, 6)
+    ctx.fill()
+    ctx.stroke()
+    // roof band
+    ctx.save()
+    roundRect(ctx, 0, 0, o.w, o.h, 6)
+    ctx.clip()
+    ctx.fillStyle = tone.roof
+    ctx.fillRect(0, 0, o.w, roofH)
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'
+    ctx.lineWidth = 2
+    for (let x = 14; x < o.w; x += 20) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, roofH)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = '#2a1c14'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(0, roofH)
+    ctx.lineTo(o.w, roofH)
+    ctx.stroke()
+    ctx.restore()
+    // door
+    const doorW = 28
+    const doorH = 38
+    const dx = o.w / 2 - doorW / 2
+    const dy = o.h - doorH
+    if (dy > roofH + 6) {
+      ctx.fillStyle = '#4b2b17'
+      ctx.strokeStyle = '#2a1c14'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(dx, o.h)
+      ctx.lineTo(dx, dy + 8)
+      ctx.arc(dx + doorW / 2, dy + 8, doorW / 2, Math.PI, 0)
+      ctx.lineTo(dx + doorW, o.h)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = '#ffd34d'
+      ctx.beginPath()
+      ctx.arc(dx + doorW - 6, dy + doorH / 2 + 4, 2, 0, TAU)
+      ctx.fill()
+    }
+    // windows
+    const winY = roofH + (o.h - roofH - 38) / 2 + 2
+    if (o.h - roofH > 54) {
+      for (const side of [-1, 1]) {
+        const wx = o.w / 2 + side * (o.w / 2 - 30) - 13
+        ctx.save()
+        ctx.shadowColor = 'rgba(255,205,90,0.9)'
+        ctx.shadowBlur = 14
+        ctx.fillStyle = '#ffd978'
+        ctx.strokeStyle = '#2a1c14'
+        ctx.lineWidth = 2
+        roundRect(ctx, wx, winY, 26, 22, 3)
+        ctx.fill()
+        ctx.restore()
+        ctx.strokeStyle = '#4b2b17'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(wx + 13, winY)
+        ctx.lineTo(wx + 13, winY + 22)
+        ctx.moveTo(wx, winY + 11)
+        ctx.lineTo(wx + 26, winY + 11)
+        ctx.stroke()
+      }
+    }
+  } else if (o.kind === 'car') {
+    const color = CAR_TONES[o.tone % CAR_TONES.length]
+    const vertical = o.h > o.w
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    roundRect(ctx, 6, 8, o.w, o.h, 14)
+    ctx.fill()
+    ctx.fillStyle = color
+    ctx.strokeStyle = '#15131a'
+    ctx.lineWidth = 3
+    roundRect(ctx, 0, 0, o.w, o.h, 14)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#a9d6e8'
+    if (vertical) {
+      roundRect(ctx, 8, o.h * 0.24, o.w - 16, o.h * 0.2, 6)
+      ctx.fill()
+      roundRect(ctx, 8, o.h * 0.56, o.w - 16, o.h * 0.18, 6)
+      ctx.fill()
+    } else {
+      roundRect(ctx, o.w * 0.24, 8, o.w * 0.2, o.h - 16, 6)
+      ctx.fill()
+      roundRect(ctx, o.w * 0.56, 8, o.w * 0.18, o.h - 16, 6)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#ffe9a8'
+    const lights: [number, number][] = vertical
+      ? [
+          [o.w * 0.2, 5],
+          [o.w * 0.8, 5],
+          [o.w * 0.2, o.h - 5],
+          [o.w * 0.8, o.h - 5],
+        ]
+      : [
+          [5, o.h * 0.22],
+          [5, o.h * 0.78],
+          [o.w - 5, o.h * 0.22],
+          [o.w - 5, o.h * 0.78],
+        ]
+    for (const [lx, ly] of lights) {
+      ctx.beginPath()
+      ctx.arc(lx, ly, 3, 0, TAU)
+      ctx.fill()
+    }
+  } else {
+    // Tree / nopal
+    const cx = o.w / 2
+    const cy = o.h / 2
+    const greens = ['#2e6b3f', '#3f8a4c', '#57a55b']
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    ctx.beginPath()
+    ctx.ellipse(cx + 6, cy + 9, 28, 20, 0, 0, TAU)
+    ctx.fill()
+    ctx.fillStyle = '#5a3a1e'
+    ctx.beginPath()
+    ctx.arc(cx, cy, 19, 0, TAU)
+    ctx.fill()
+    const blobs: [number, number, number][] = [
+      [cx - 10, cy - 8, 17],
+      [cx + 11, cy - 5, 16],
+      [cx, cy + 9, 16],
+      [cx + 2, cy - 14, 14],
+    ]
+    blobs.forEach(([bx, by, br], i) => {
+      ctx.fillStyle = greens[(o.tone + i) % greens.length]
+      ctx.beginPath()
+      ctx.arc(bx, by, br, 0, TAU)
+      ctx.fill()
+    })
+    ctx.strokeStyle = '#173a22'
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, 25, 0, TAU)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawItems(ctx: CanvasRenderingContext2D, time: number) {
+  for (const it of items) {
+    if (it.taken) continue
+    const bob = Math.sin(time * 3 + it.phase) * 5
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4 + it.phase)
+    ctx.save()
+    // ground ring
+    ctx.strokeStyle = it.kind === 'cheetos' ? `rgba(255,150,40,${0.35 + pulse * 0.35})` : `rgba(110,175,255,${0.35 + pulse * 0.35})`
+    ctx.lineWidth = 3
+    ctx.setLineDash([8, 7])
+    ctx.beginPath()
+    ctx.ellipse(it.x, it.y + 22, 30 + pulse * 4, 12, 0, 0, TAU)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.shadowColor = it.kind === 'cheetos' ? '#ff8a1e' : '#ff5a3c'
+    ctx.shadowBlur = 28
+    if (it.kind === 'cheetos') {
+      ctx.drawImage(images.cheetos, it.x - 27, it.y - 46 + bob, 54, 54)
+    } else {
+      ctx.drawImage(images.michelada, it.x - 18, it.y - 46 + bob, 36, 72)
+    }
+    ctx.restore()
+  }
+}
+
+function drawSnackIcon(ctx: CanvasRenderingContext2D, kind: ItemKind, x: number, y: number, alpha: number) {
+  ctx.save()
+  ctx.globalAlpha = alpha
+  if (kind === 'cheetos') ctx.drawImage(images.cheetos, x - 14, y - 15, 28, 28)
+  else ctx.drawImage(images.michelada, x - 7, y - 16, 14, 32)
+  ctx.restore()
+}
+
+function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
+  for (const t of tortas) {
+    if (!t.discovered) continue
+    const bob = t.caught ? Math.sin(time * 6 + t.id) * 3 : Math.sin(time * 2.4 + t.id * 1.7) * 3
+    const w = 64
+    const h = 116
+    const x = t.x - w / 2
+    const y = t.y - h / 2 + bob - 14
+    ctx.save()
+    // ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'
+    ctx.beginPath()
+    ctx.ellipse(t.x, t.y + 40, 34, 14, 0, 0, TAU)
+    ctx.fill()
+    // glow frame
+    ctx.shadowColor = t.caught ? '#ffd34d' : '#ff6fb5'
+    ctx.shadowBlur = 30
+    roundRect(ctx, x, y, w, h, 16)
+    ctx.fillStyle = '#ff8cc6'
+    ctx.fill()
+    ctx.restore()
+
+    ctx.save()
+    roundRect(ctx, x, y, w, h, 16)
+    ctx.clip()
+    ctx.drawImage(images[t.img], x, y, w, h)
+    ctx.restore()
+
+    ctx.save()
+    ctx.lineWidth = 5
+    ctx.strokeStyle = t.caught ? '#ffd34d' : '#ff8cc6'
+    roundRect(ctx, x, y, w, h, 16)
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+    roundRect(ctx, x + 3.5, y + 3.5, w - 7, h - 7, 12)
+    ctx.stroke()
+    ctx.restore()
+
+    // name tag
+    ctx.save()
+    ctx.font = '900 15px "Arial Black", Impact, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = 'rgba(20,8,20,0.9)'
+    ctx.fillStyle = t.caught ? '#ffd34d' : '#ffe3f1'
+    ctx.strokeText(t.name, t.x, t.y + 62)
+    ctx.fillText(t.name, t.x, t.y + 62)
+
+    if (t.caught) {
+      ctx.font = '900 17px "Arial Black", Impact, sans-serif'
+      ctx.fillStyle = '#ffd34d'
+      ctx.strokeText('¡CAZADA!', t.x, y - 12)
+      ctx.fillText('¡CAZADA!', t.x, y - 12)
+    } else {
+      // what she wants: bright = in the bag, dim = still missing
+      const iy = y - 20
+      drawSnackIcon(ctx, 'cheetos', t.x - 18, iy, inv.cheetos > 0 ? 1 : 0.35)
+      drawSnackIcon(ctx, 'michelada', t.x + 18, iy, inv.michelada > 0 ? 1 : 0.35)
+    }
+
+    // speech bubble (wraps long taunts onto more lines)
+    if (t.bubbleT > 0 && !t.caught) {
+      const maxW = 196
+      ctx.font = 'bold 14px "Trebuchet MS", sans-serif'
+      ctx.textAlign = 'center'
+      const lines: string[] = []
+      let cur = ''
+      for (const word of t.bubble.split(' ')) {
+        const test = cur ? `${cur} ${word}` : word
+        if (cur && ctx.measureText(test).width > maxW) {
+          lines.push(cur)
+          cur = word
+        } else {
+          cur = test
+        }
+      }
+      if (cur) lines.push(cur)
+      let tw = 0
+      for (const line of lines) tw = Math.max(tw, ctx.measureText(line).width)
+      const lh = 17
+      const bw = tw + 24
+      const bh = lines.length * lh + 12
+      const bx = t.x - bw / 2
+      const tipY = y - 42
+      const by = tipY - bh - 2
+      ctx.fillStyle = '#fff6ea'
+      ctx.strokeStyle = '#2b1320'
+      ctx.lineWidth = 3
+      roundRect(ctx, bx, by, bw, bh, 12)
+      ctx.fill()
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(t.x - 9, by + bh - 1)
+      ctx.lineTo(t.x, tipY + 8)
+      ctx.lineTo(t.x + 9, by + bh - 1)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = '#3a1420'
+      lines.forEach((line, i) => ctx.fillText(line, t.x, by + 19 + i * lh))
+    }
+    ctx.restore()
+  }
+}
+
+function drawTaco(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, rot: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(rot + Math.PI / 2)
+  ctx.scale(s, s)
+  // shell
+  ctx.fillStyle = '#f7b733'
+  ctx.strokeStyle = '#8a5416'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(0, 2, 13, 0, Math.PI)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.strokeStyle = '#ffe08a'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(0, 4, 8, 0.3, Math.PI - 0.3)
+  ctx.stroke()
+  // filling
+  ctx.fillStyle = '#7a3f1d'
+  ctx.beginPath()
+  ctx.ellipse(-5, -2, 5.5, 3.6, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = '#d9382b'
+  ctx.beginPath()
+  ctx.ellipse(4, -3, 4, 3, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = '#5eb130'
+  ctx.beginPath()
+  ctx.ellipse(-1, 1, 6.5, 2.6, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = '#ffe066'
+  ctx.beginPath()
+  ctx.arc(8, 1, 1.8, 0, TAU)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(-9, 2, 1.5, 0, TAU)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawPlayer(ctx: CanvasRenderingContext2D) {
+  const p = player
+  const img = images.titTar
+  // The whole photo is the sprite, top to bottom, in a sticker frame.
+  const h = 152
+  const w = h * (img.width / img.height)
+  const bob = p.moving ? Math.abs(Math.sin(p.walk * 9)) * 5 : Math.sin(animTime * 2) * 1.5
+  const tilt = p.moving ? Math.sin(p.walk * 9) * 0.03 : 0
+  const feetY = p.y + 30
+  ctx.save()
+  // shadow on the ground
+  ctx.fillStyle = 'rgba(0,0,0,0.42)'
+  ctx.beginPath()
+  ctx.ellipse(p.x, feetY - 4, w * 0.5, 14, 0, 0, TAU)
+  ctx.fill()
+  // sticker + photo; flips left or right to face the aim
+  const faceLeft = Math.cos(p.aim) < 0
+  ctx.translate(p.x, feetY - bob)
+  ctx.rotate(tilt)
+  ctx.scale(faceLeft ? -1 : 1, 1)
+  const x0 = -w / 2
+  const y0 = -h
+  roundRect(ctx, x0 - 6, y0 - 6, w + 12, h + 12, 22)
+  ctx.fillStyle = '#ffe9a8'
+  ctx.fill()
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = '#2a1c12'
+  ctx.stroke()
+  ctx.save()
+  roundRect(ctx, x0, y0, w, h, 17)
+  ctx.clip()
+  ctx.drawImage(img, x0, y0, w, h)
+  ctx.restore()
+  ctx.restore()
+  // taco launcher held out in the aim direction
+  const ax = Math.cos(p.aim)
+  const ay = Math.sin(p.aim)
+  drawTaco(ctx, p.x + ax * 54, p.y - 14 + ay * 46, 1.6, p.aim)
+}
+
+function drawParticles(ctx: CanvasRenderingContext2D) {
+  for (const p of particles) {
+    const a = clamp(p.life / p.max, 0, 1)
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, a * 1.6)
+    if (p.heart) {
+      ctx.fillStyle = p.color
+      ctx.font = `900 ${p.size}px "Trebuchet MS", sans-serif`
+      ctx.textAlign = 'center'
+      ctx.fillText('♥', p.x, p.y)
+    } else {
+      ctx.fillStyle = p.color
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.size * (0.5 + a * 0.5), 0, TAU)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
+function drawTexts(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.font = '900 19px "Arial Black", Impact, sans-serif'
+  for (const t of texts) {
+    const a = clamp(t.life / t.max, 0, 1)
+    ctx.globalAlpha = Math.min(1, a * 1.8)
+    ctx.lineWidth = 5
+    ctx.strokeStyle = 'rgba(20,8,20,0.9)'
+    ctx.strokeText(t.text, t.x, t.y)
+    ctx.fillStyle = t.color
+    ctx.fillText(t.text, t.x, t.y)
+  }
+  ctx.restore()
+}
+
+function drawLighting(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number) {
+  const g = ctx.createRadialGradient(player.x, player.y, 50, player.x, player.y, 860)
+  g.addColorStop(0, 'rgba(8,6,18,0)')
+  g.addColorStop(0.36, 'rgba(8,6,18,0.04)')
+  g.addColorStop(0.6, 'rgba(8,6,18,0.44)')
+  g.addColorStop(0.84, 'rgba(8,6,18,0.84)')
+  g.addColorStop(1, 'rgba(8,6,18,0.92)')
+  ctx.fillStyle = g
+  ctx.fillRect(left, top, right - left, bottom - top)
+
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const w = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 320)
+  w.addColorStop(0, 'rgba(255,190,110,0.13)')
+  w.addColorStop(1, 'rgba(255,190,110,0)')
+  ctx.fillStyle = w
+  ctx.fillRect(player.x - 320, player.y - 320, 640, 640)
+  ctx.restore()
+}
+
+function drawEdgeMarkers(ctx: CanvasRenderingContext2D) {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
+  if (phase !== 'playing') return
+  for (const t of tortas) {
+    if (t.caught || !t.discovered) continue
+    const sx = (t.x - cam.x) * view.zoom + view.w / 2
+    const sy = (t.y - cam.y) * view.zoom + view.h / 2
+    const m = 46
+    if (sx > m && sx < view.w - m && sy > 92 && sy < view.h - m) continue
+    const cx = clamp(sx, m, view.w - m)
+    const cy = clamp(sy, 100, view.h - m)
+    const ang = Math.atan2(sy - view.h / 2, sx - view.w / 2)
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(ang)
+    ctx.fillStyle = '#ff7fbe'
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(42, 0)
+    ctx.lineTo(24, -12)
+    ctx.lineTo(24, 12)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx, cy, 21, 0, TAU)
+    ctx.fillStyle = '#ffe9a8'
+    ctx.fill()
+    ctx.clip()
+    const img = images[t.img]
+    const side = Math.min(img.width, img.height * 0.6)
+    ctx.drawImage(img, (img.width - side) / 2, img.height * 0.03, side, side, cx - 21, cy - 21, 42, 42)
+    ctx.restore()
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#ff7fbe'
+    ctx.beginPath()
+    ctx.arc(cx, cy, 21, 0, TAU)
+    ctx.stroke()
+
+    const dist = Math.round(Math.hypot(t.x - player.x, t.y - player.y) / 10)
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = 'rgba(0,0,0,0.65)'
+    ctx.fillText(`${dist}m`, cx + 1, cy + 37)
+    ctx.fillStyle = '#ffe3f1'
+    ctx.fillText(`${dist}m`, cx, cy + 36)
+  }
+}
+
+// ---------- DOM ----------
+
+const app = document.getElementById('app')!
+app.innerHTML = `
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="brand"><span class="brand-main">TIT-TAR</span><span class="brand-sub">the TORTAS HUNTER</span></div>
+    <div class="stats">
+      <div class="stat" id="stat-cheetos" title="Flamin' Hot Cheetos in the bag"><img src="/images/cheetos.png" alt="" /><span><b id="v-cheetos">0</b><i>Cheetos</i></span></div>
+      <div class="stat drink" id="stat-michelada" title="Micheladas in the bag"><img src="/images/michelada.png" alt="" /><span><b id="v-michelada">0</b><i>Michelada</i></span></div>
+      <div class="stat" id="stat-tortas" title="Tortas caught"><img src="/images/torta-1.webp" alt="" style="height:32px;width:24px;object-fit:cover;object-position:50% 15%;border-radius:6px" /><span><b id="v-tortas">0/2</b><i>Tortas</i></span></div>
+      <div class="stat" id="stat-time" title="Time on the hunt"><span><b id="v-time">0:00</b><i>Time</i></span></div>
+    </div>
+    <div class="hud-btns">
+      <button id="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
+      <button id="mute" title="Mute (M)" aria-label="Mute">🔊</button>
+    </div>
+  </div>
+  <div id="overlay"></div>
+`
+const canvas = document.getElementById('game') as HTMLCanvasElement
+const ctx = canvas.getContext('2d')!
+const hudEl = document.getElementById('hud')!
+const overlayEl = document.getElementById('overlay')!
+const muteBtn = document.getElementById('mute') as HTMLButtonElement
+const fullBtn = document.getElementById('full') as HTMLButtonElement
+const valEls = {
+  cheetos: document.getElementById('v-cheetos')!,
+  michelada: document.getElementById('v-michelada')!,
+  tortas: document.getElementById('v-tortas')!,
+  time: document.getElementById('v-time')!,
+}
+const lastHud = { cheetos: -1, michelada: -1, tortas: -1, time: '' }
+
+function bumpStat(kind: ItemKind | 'tortas' | 'tortaHit') {
+  if (kind === 'tortaHit') {
+    const el = document.getElementById('stat-tortas')
+    if (el) {
+      el.animate(
+        [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }],
+        { duration: 240 },
+      )
+    }
+    return
+  }
+  const el = document.getElementById(`stat-${kind}`)
+  if (!el) return
+  el.classList.remove('bump')
+  void el.offsetWidth
+  el.classList.add('bump')
+}
+
+function updateCamera() {
+  const halfW = view.w / (2 * view.zoom)
+  const halfH = view.h / (2 * view.zoom)
+  cam.x = halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(player.x, halfW, WORLD_W - halfW)
+  cam.y = halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(player.y, halfH, WORLD_H - halfH)
+}
+
+function updateHud() {
+  if (lastHud.cheetos !== inv.cheetos) {
+    lastHud.cheetos = inv.cheetos
+    valEls.cheetos.textContent = String(inv.cheetos)
+  }
+  if (lastHud.michelada !== inv.michelada) {
+    lastHud.michelada = inv.michelada
+    valEls.michelada.textContent = String(inv.michelada)
+  }
+  if (lastHud.tortas !== caughtCount) {
+    lastHud.tortas = caughtCount
+    valEls.tortas.textContent = `${caughtCount}/${tortas.length || 2}`
+  }
+  const timeStr = formatTime(elapsed)
+  if (lastHud.time !== timeStr) {
+    lastHud.time = timeStr
+    valEls.time.textContent = timeStr
+  }
+}
+
+function renderTitle() {
+  overlayEl.innerHTML = `
+    <div class="card title-card">
+      <div class="hero">
+        <div class="pick sm"><img src="/images/torta-1.webp" alt="Torta 1" /></div>
+        <div class="pick big"><img src="/images/tit-tar.jpg" alt="TIT-TAR" /></div>
+        <div class="pick sm"><img src="/images/torta-2.png" alt="Torta 2" /></div>
+      </div>
+      <h1><span>TIT-TAR</span><small>the TORTAS HUNTER</small></h1>
+      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the barrio. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
+      <div class="how">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</div>
+        <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
+        <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
+        <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
+        <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
+      </div>
+      <button class="btn" id="play" type="button">START THE HUNT</button>
+      <p class="best">Starts in full screen &nbsp;·&nbsp; Best score: <b>${best}</b></p>
+      <p class="credit">Created By Developer: <b>Doug Cimini</b></p>
+      <p class="aka">a.k.a. <b>~Z3r0~Divisi0n~3rr0r~</b></p>
+      <p class="gh"><a href="https://github.com/DCMiner-80" target="_blank" rel="noopener noreferrer">github.com/DCMiner-80</a></p>
+    </div>
+  `
+  overlayEl.classList.add('on')
+}
+
+function renderWin() {
+  overlayEl.innerHTML = `
+    <div class="card win-card">
+      <h1><span>¡TORTAS CAZADAS!</span></h1>
+      <div class="win-faces">
+        <img class="win-torta" src="/images/torta-1.webp" alt="Torta 1" />
+        <img class="win-tit" src="/images/tit-tar.jpg" alt="TIT-TAR" />
+        <img class="win-torta" src="/images/torta-2.png" alt="Torta 2" />
+      </div>
+      <div class="rows">
+        <div>Score<b>${score}</b></div>
+        <div>Time<b>${formatTime(elapsed)}</b></div>
+        <div>Time bonus<b>+${lastBonus}</b></div>
+        <div>Best<b>${best}</b></div>
+      </div>
+      <p class="lede">TIT-TAR got his Cheetos, his Micheladas and his Tortas. The barrio is safe tonight.</p>
+      <button class="btn" id="play" type="button">HUNT AGAIN</button>
+    </div>
+  `
+}
+
+function setMuteIcon() {
+  muteBtn.textContent = muted ? '🔇' : '🔊'
+}
+
+function toggleMute() {
+  muted = !muted
+  if (muted) {
+    try {
+      window.speechSynthesis?.cancel()
+    } catch {
+      // speech is optional
+    }
+  }
+  setMuteIcon()
+}
+
+// ---------- full screen ----------
+
+type FsElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void
+}
+type FsDocument = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+
+function isFullscreen() {
+  const d = document as FsDocument
+  return Boolean(d.fullscreenElement || d.webkitFullscreenElement)
+}
+
+async function enterFullscreen() {
+  if (isFullscreen()) return
+  const el = document.documentElement as FsElement
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' })
+    else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen()
+  } catch {
+    // The browser refused full screen (for example, no user click). Play in the window.
+  }
+}
+
+function exitFullscreen() {
+  const d = document as FsDocument
+  try {
+    if (d.exitFullscreen) void d.exitFullscreen()
+    else if (d.webkitExitFullscreen) void d.webkitExitFullscreen()
+  } catch {
+    // Already out of full screen.
+  }
+}
+
+function toggleFullscreen() {
+  if (isFullscreen()) exitFullscreen()
+  else void enterFullscreen()
+}
+
+fullBtn.addEventListener('click', () => {
+  toggleFullscreen()
+  fullBtn.blur()
+})
+
+for (const evt of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(evt, () => resize())
+}
+
+muteBtn.addEventListener('click', () => {
+  toggleMute()
+  muteBtn.blur()
+})
+
+overlayEl.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button')
+  if (!btn) return
+  ensureAudio()
+  startRun()
+})
+
+// Announcer voice for the intro, using the speech built into the browser.
+function speakIntro() {
+  if (muted) return
+  try {
+    const synth = window.speechSynthesis
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+    synth.cancel()
+    const u = new SpeechSynthesisUtterance(INTRO_LINE)
+    introUtterance = u
+    u.lang = 'en-US'
+    u.rate = 0.85
+    u.pitch = 0.3 // deep announcer voice
+    u.volume = 1
+    // Prefer a deep male English voice when the system has one.
+    const voices = synth.getVoices()
+    if (voices.length) {
+      const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+      const wanted = ['guy', 'david', 'alex', 'daniel', 'fred', 'albert', 'christopher', 'eric', 'roger', 'steffan', 'google uk english male', 'male']
+      let pick: SpeechSynthesisVoice | undefined
+      for (const key of wanted) {
+        pick = en.find((v) => v.name.toLowerCase().includes(key))
+        if (pick) break
+      }
+      if (!pick) pick = en[0] || voices[0]
+      if (pick) u.voice = pick
+    }
+    synth.speak(u)
+  } catch {
+    // Speech is optional; the intro still shows on screen.
+  }
+}
+
+function startRun() {
+  resetWorld()
+  introT = INTRO_TIME
+  phase = 'playing'
+  overlayEl.classList.remove('on')
+  overlayEl.innerHTML = ''
+  hudEl.classList.add('on')
+  hudEl.classList.add('intro')
+  // Start the sound first, while the click still counts as a user action.
+  sfx.intro()
+  speakIntro()
+  void enterFullscreen()
+  lastHud.cheetos = -1
+  lastHud.michelada = -1
+  lastHud.tortas = -1
+  lastHud.time = ''
+  updateHud()
+  mouse.x = view.w / 2 + 120
+  mouse.y = view.h / 2
+  mouse.down = false
+}
+
+// ---------- input ----------
+
+window.addEventListener('keydown', (e) => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault()
+  keys.add(e.code)
+  if (e.code === 'KeyM') toggleMute()
+  if (e.code === 'KeyF' && !e.repeat) toggleFullscreen()
+  if (e.code === 'Enter' && phase !== 'playing') {
+    ensureAudio()
+    startRun()
+  }
+})
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+})
+
+window.addEventListener('blur', () => {
+  keys.clear()
+  mouse.down = false
+  touch.id = -1
+  touch.dx = 0
+  touch.dy = 0
+})
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (phase !== 'playing') return
+  ensureAudio()
+  if (e.pointerType === 'touch') {
+    touch.id = e.pointerId
+    touch.sx = e.clientX
+    touch.sy = e.clientY
+    touch.dx = 0
+    touch.dy = 0
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+  } else if (e.button === 0) {
+    mouse.x = e.clientX
+    mouse.y = e.clientY
+    mouse.down = true
+  }
+})
+
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') {
+    if (e.pointerId !== touch.id) return
+    let dx = e.clientX - touch.sx
+    let dy = e.clientY - touch.sy
+    const len = Math.hypot(dx, dy)
+    const max = 64
+    if (len > max) {
+      touch.sx = e.clientX - (dx / len) * max
+      touch.sy = e.clientY - (dy / len) * max
+      dx = (dx / len) * max
+      dy = (dy / len) * max
+    }
+    touch.dx = dx / max
+    touch.dy = dy / max
+    return
+  }
+  mouse.x = e.clientX
+  mouse.y = e.clientY
+})
+
+function endPointer(e: PointerEvent) {
+  if (e.pointerType === 'touch') {
+    if (e.pointerId === touch.id) {
+      touch.id = -1
+      touch.dx = 0
+      touch.dy = 0
+    }
+  } else {
+    mouse.down = false
+  }
+}
+canvas.addEventListener('pointerup', endPointer)
+canvas.addEventListener('pointercancel', endPointer)
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'touch') mouse.down = false
+})
+
+function resize() {
+  view.w = window.innerWidth
+  view.h = window.innerHeight
+  view.dpr = Math.min(window.devicePixelRatio || 1, 2)
+  view.zoom = clamp(Math.min(view.w / 1200, view.h / 780), 0.6, 1.1)
+  canvas.width = Math.round(view.w * view.dpr)
+  canvas.height = Math.round(view.h * view.dpr)
+}
+window.addEventListener('resize', resize)
+
+// ---------- render + loop ----------
+
+function render() {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
+  ctx.fillStyle = '#0b0812'
+  ctx.fillRect(0, 0, view.w, view.h)
+  ctx.save()
+  ctx.translate(view.w / 2, view.h / 2)
+  if (episodeT > 0) ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16)
+  ctx.scale(view.zoom, view.zoom)
+  ctx.translate(-cam.x, -cam.y)
+  const halfW = view.w / (2 * view.zoom) + 60
+  const halfH = view.h / (2 * view.zoom) + 60
+  const left = cam.x - halfW
+  const right = cam.x + halfW
+  const top = cam.y - halfH
+  const bottom = cam.y + halfH
+
+  drawGround(ctx, left, top, right, bottom)
+  drawItems(ctx, animTime)
+  drawTortas(ctx, animTime)
+  ctx.save()
+  for (const o of obstacles) {
+    if (o.x > right || o.x + o.w < left || o.y > bottom || o.y + o.h < top) continue
+    drawObstacle(ctx, o)
+  }
+  ctx.restore()
+  drawPlayer(ctx)
+  for (const tc of tacos) {
+    drawTaco(ctx, tc.x, tc.y, 1.08, tc.angle + Math.sin((TACO_LIFE - tc.life) * 16) * 0.3)
+  }
+  drawParticles(ctx)
+  drawTexts(ctx)
+  drawLighting(ctx, left, top, right, bottom)
+  ctx.restore()
+  drawEdgeMarkers(ctx)
+  drawScreenFx(ctx)
+}
+
+function drawIntro(ctx: CanvasRenderingContext2D) {
+  const w = view.w
+  const h = view.h
+  const t = INTRO_TIME - introT
+  const fade = clamp(introT / 0.35, 0, 1)
+  const p = clamp(t / 0.42, 0, 1)
+  // Pop in with a small overshoot.
+  const ease = (x: number) => {
+    const c1 = 1.70158
+    const c3 = c1 + 1
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
+  }
+  const scale = 0.55 + 0.45 * ease(p)
+
+  ctx.save()
+  ctx.globalAlpha = fade
+  // Spotlight backdrop.
+  const bg = ctx.createRadialGradient(w / 2, h * 0.44, 30, w / 2, h * 0.44, Math.max(w, h) * 0.8)
+  bg.addColorStop(0, 'rgba(84,26,36,0.94)')
+  bg.addColorStop(0.55, 'rgba(20,10,26,0.95)')
+  bg.addColorStop(1, 'rgba(8,5,14,0.98)')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, h)
+
+  ctx.translate(w / 2, h * 0.44)
+  ctx.scale(scale, scale)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const big = clamp(w * 0.13, 46, 132)
+  const mid = clamp(w * 0.042, 18, 44)
+  const sub = clamp(w * 0.052, 22, 54)
+
+  ctx.font = `900 italic ${mid}px "Arial Black", Impact, sans-serif`
+  ctx.lineWidth = Math.max(5, mid * 0.28)
+  ctx.strokeStyle = '#2a0510'
+  ctx.fillStyle = '#ffe9a8'
+  ctx.strokeText('THE GREAT', 0, -big * 0.72)
+  ctx.fillText('THE GREAT', 0, -big * 0.72)
+
+  ctx.font = `900 italic ${big}px "Arial Black", Impact, sans-serif`
+  ctx.lineWidth = Math.max(8, big * 0.14)
+  ctx.strokeStyle = '#3a0a0a'
+  ctx.fillStyle = '#ffd34d'
+  ctx.shadowColor = 'rgba(255,140,40,0.65)'
+  ctx.shadowBlur = 36
+  ctx.strokeText('TIT-TAR', 0, 0)
+  ctx.fillText('TIT-TAR', 0, 0)
+  ctx.shadowBlur = 0
+
+  ctx.font = `900 italic ${sub}px "Arial Black", Impact, sans-serif`
+  ctx.lineWidth = Math.max(5, sub * 0.22)
+  ctx.strokeStyle = '#3a0a1e'
+  ctx.fillStyle = '#ff9ccf'
+  ctx.strokeText('TORTA HUNTER', 0, big * 0.66)
+  ctx.fillText('TORTA HUNTER', 0, big * 0.66)
+  ctx.restore()
+}
+
+function drawScreenFx(ctx: CanvasRenderingContext2D) {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
+  if (phase !== 'playing') return
+  if (introT > 0) {
+    drawIntro(ctx)
+    return
+  }
+  const ep = episodeT > 0
+  const pulse = 0.5 + 0.5 * Math.sin(animTime * 14)
+
+  // Red danger vignette while he strokes out.
+  if (ep) {
+    const g = ctx.createRadialGradient(
+      view.w / 2,
+      view.h / 2,
+      Math.min(view.w, view.h) * 0.22,
+      view.w / 2,
+      view.h / 2,
+      Math.max(view.w, view.h) * 0.72,
+    )
+    g.addColorStop(0, 'rgba(255,30,30,0)')
+    g.addColorStop(1, `rgba(255,30,30,${(0.3 + pulse * 0.24).toFixed(3)})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, view.w, view.h)
+  }
+
+  // Heart monitor panel at the bottom.
+  const mw = Math.min(330, view.w - 24)
+  const mh = 88
+  const mx = (view.w - mw) / 2
+  const my = view.h - mh - 16
+  ctx.save()
+  ctx.fillStyle = ep ? 'rgba(58,6,10,0.9)' : 'rgba(10,10,18,0.78)'
+  ctx.strokeStyle = ep ? `rgba(255,90,90,${(0.7 + pulse * 0.3).toFixed(3)})` : 'rgba(255,210,120,0.4)'
+  ctx.lineWidth = 3
+  roundRect(ctx, mx, my, mw, mh, 14)
+  ctx.fill()
+  ctx.stroke()
+  // faint grid
+  ctx.strokeStyle = ep ? 'rgba(255,90,90,0.18)' : 'rgba(255,255,255,0.07)'
+  ctx.lineWidth = 1
+  for (let gx = mx + 20; gx < mx + mw - 8; gx += 24) {
+    ctx.beginPath()
+    ctx.moveTo(gx, my + 24)
+    ctx.lineTo(gx, my + mh - 18)
+    ctx.stroke()
+  }
+  ctx.beginPath()
+  ctx.moveTo(mx + 8, my + 54)
+  ctx.lineTo(mx + mw - 8, my + 54)
+  ctx.stroke()
+  // trace
+  const tx0 = mx + 12
+  const tw = mw - 24
+  const cy = my + 54
+  const amp = ep ? 56 : 18
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(mx + 6, my + 24, mw - 12, mh - 42)
+  ctx.clip()
+  ctx.beginPath()
+  for (let i = 0; i < ecgSamples.length; i++) {
+    const x = tx0 + (i / (ECG_LEN - 1)) * tw
+    const y = cy - clamp(ecgSamples[i] * amp, -30, 34)
+    if (i === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.shadowColor = ep ? '#ff4d4d' : '#6dff9a'
+  ctx.shadowBlur = 10
+  ctx.strokeStyle = ep ? '#ff5a5a' : '#6dff9a'
+  ctx.lineWidth = 2.5
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  ctx.restore()
+  // labels
+  ctx.font = 'bold 12px "Trebuchet MS", sans-serif'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = ep ? '#ff9c9c' : '#9dffbf'
+  ctx.fillText(ep ? '♥ 240 BPM' : '♥ 72 BPM', mx + 14, my + 18)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = ep ? '#ffe0e0' : '#ffd34d'
+  ctx.fillText(ep ? 'STROKE!' : `NEXT SNACK IN ${Math.max(0, Math.ceil(huntT))}s`, mx + mw - 14, my + 18)
+  // hunt timer bar
+  const bx = mx + 14
+  const bw = mw - 28
+  const by = my + mh - 15
+  ctx.fillStyle = 'rgba(255,255,255,0.14)'
+  roundRect(ctx, bx, by, bw, 6, 3)
+  ctx.fill()
+  const ratio = ep ? 0 : clamp(huntT / HUNT_LIMIT, 0, 1)
+  if (ratio > 0) {
+    ctx.fillStyle = ratio > 0.5 ? '#6dff9a' : ratio > 0.25 ? '#ffb648' : '#ff5a5a'
+    roundRect(ctx, bx, by, Math.max(6, bw * ratio), 6, 3)
+    ctx.fill()
+  }
+  ctx.restore()
+
+  // Big warning banner.
+  if (ep) {
+    const size = clamp(view.w * 0.05, 19, 46)
+    ctx.save()
+    ctx.translate(view.w / 2, view.h * 0.34)
+    const s = 1 + pulse * 0.05
+    ctx.scale(s, s)
+    ctx.rotate(Math.sin(animTime * 30) * 0.015)
+    ctx.font = `900 italic ${size}px "Arial Black", Impact, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineWidth = Math.max(5, size * 0.16)
+    ctx.strokeStyle = '#2a0508'
+    ctx.strokeText('TIT-TAR is STROKING OUT!!!', 0, 0)
+    ctx.fillStyle = pulse > 0.5 ? '#ff4747' : '#ffd34d'
+    ctx.fillText('TIT-TAR is STROKING OUT!!!', 0, 0)
+    ctx.restore()
+  }
+}
+
+let last = performance.now()
+function loop(now: number) {
+  const dt = Math.min(0.033, (now - last) / 1000)
+  last = now
+  update(dt)
+  render()
+  if (phase === 'playing') updateHud()
+  requestAnimationFrame(loop)
+}
+
+// ---------- boot ----------
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error(`Could not load ${src}`))
+    img.src = src
+  })
+}
+
+async function boot() {
+  resize()
+  try {
+    const keysList = Object.keys(IMG_SRC) as ImgKey[]
+    const loaded = await Promise.all(keysList.map((k) => loadImage(IMG_SRC[k])))
+    keysList.forEach((k, i) => {
+      images[k] = loaded[i]
+    })
+  } catch (err) {
+    overlayEl.innerHTML = `<div class="card"><h1><span>UH OH</span></h1><p class="lede">The game art could not load. Refresh the page to try again.</p></div>`
+    overlayEl.classList.add('on')
+    console.error(err)
+    return
+  }
+  setMuteIcon()
+  try {
+    window.speechSynthesis?.getVoices() // warm up the voice list
+  } catch {
+    // speech is optional
+  }
+  resetWorld()
+  if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    // Local-only handle for headless checks, same idea as the old jet sim.
+    ;(window as unknown as Record<string, unknown>).__tittar = {
+      player,
+      inv,
+      startRun,
+      get tortas() {
+        return tortas
+      },
+      get items() {
+        return items
+      },
+      get tacos() {
+        return tacos
+      },
+      cam,
+      get score() {
+        return score
+      },
+      get phase() {
+        return phase
+      },
+      get caught() {
+        return caughtCount
+      },
+      get episode() {
+        return episodeT
+      },
+      get intro() {
+        return introT
+      },
+      get huntT() {
+        return huntT
+      },
+      setHunt(v: number) {
+        huntT = v
+      },
+      get view() {
+        return view
+      },
+    }
+  }
+  renderTitle()
+  requestAnimationFrame((now) => {
+    last = now
+    requestAnimationFrame(loop)
+  })
+}
+
+void boot()
