@@ -2112,8 +2112,8 @@ function renderTitle() {
         <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
-        <div><b class="warn">Shoot bacon:</b> blow up a slice with a taco and all the Tortas get excited and squeal with pig grunts, burps and their mating call.</div>
-        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR yells "AHHHH My Safe Space!" in his deep announcer voice and spins around in happy circles.</div>
+        <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
+        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates and spins around in happy circles.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
