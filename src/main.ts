@@ -20,6 +20,7 @@ const FIRE_COOLDOWN = 0.2
 const ITEMS_PER_KIND = 12
 const DISCOVER_RANGE = 560
 const HUNT_LIMIT = 14 // seconds without a snack before TIT-TAR strokes out
+const BARN_HUNT_LIMIT = 30 // safe-space timer at THE CL@W OF DE@TH B@RN
 const STROKE_TIME = 5 // how long the attack lasts
 const ECG_LEN = 150 // samples in the heart monitor trace
 const BACON_COUNT = 10 // moving bacon slices that cause a stroke on touch
@@ -2113,7 +2114,7 @@ function renderTitle() {
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
         <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
-        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates and spins around in happy circles.</div>
+        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${BARN_HUNT_LIMIT} seconds instead of ${HUNT_LIMIT}.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
@@ -2344,28 +2345,43 @@ function speakIntro() {
   }
 }
 
-// TIT-TAR's line at his safe space, in the intro's deep voice.
+// TIT-TAR's line at his safe space: his own deep voice, but more natural
+// than the slow announcer intro (natural male voice, gentler pitch and rate).
 function speakDeep(text: string) {
   if (muted || bubblesMuted) return
-  const u = deepUtterance(text)
-  if (!u) return
-  bubbleUtterance = u
   try {
-    window.speechSynthesis.speak(u)
+    const synth = window.speechSynthesis
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+    synth.cancel()
+    const u = new SpeechSynthesisUtterance(text)
+    const pick = pickVoice('tit')
+    if (pick) {
+      u.voice = pick
+      u.lang = pick.lang
+    } else {
+      u.lang = 'en-US'
+    }
+    u.pitch = 0.7 // deep like the announcer, but closer to a real voice
+    u.rate = 0.95
+    u.volume = 1
+    bubbleUtterance = u
+    synth.speak(u)
   } catch {
     // speech is optional
   }
 }
 
-// TIT-TAR touched THE CL@W OF DE@TH B@RN: he yells his line and spins happily.
+// TIT-TAR touched THE CL@W OF DE@TH B@RN: he yells his line, spins happily,
+// and the snack timer jumps to 30 seconds so he will not stroke out for a while.
 function touchBarn() {
   barnCool = 5
   barnJoyT = 3.6
   barnSpin = 0
+  huntT = BARN_HUNT_LIMIT
   spawnParticles(player.x, player.y - 34, ['#ff2d55', '#ff6b9d', '#ffd34d', '#ffffff'], 24, 230, true)
   addText(player.x, player.y - 132, 'AHHHH MY SAFE SPACE!', '#ff6b9d')
   sfx.safeSpace()
-  speakDeep('AHHHH My Safe Space!')
+  speakDeep('AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!')
 }
 
 function startRun() {

@@ -101,11 +101,13 @@ Safari). No install is needed.
 - **Safe space:** THE CL@W OF DE@TH B@RN is a death metal barn (black plank
   walls, red trim, spiked roof, red pentagram, blood drips, glowing red
   windows, red "THE CL@W OF DE@TH B@RN" sign, pulsing red glow). It is solid,
-  like a house. Touch it and TIT-TAR yells "AHHHH My Safe Space!" in the deep
-  announcer voice from the intro. He then spins his aim around in circles for
-  about 3.5 seconds, the same look he gets when the cursor circles him, while
-  hearts and a death-metal power chord play. The barn can trigger again after
-  5 seconds.
+  like a house. Touch it and TIT-TAR yells "AHHHH, my safe space! I am the
+  Great TIT-TAR Torta Hunter!" in a deep, natural male voice (`speakDeep`).
+  He then spins his aim around in circles for about 3.5 seconds, the same look
+  he gets when the cursor circles him, while hearts and a death-metal power
+  chord play. His snack timer jumps to 30 seconds (`BARN_HUNT_LIMIT`), so he
+  will not stroke out for 30 seconds instead of the normal 14. The barn can
+  trigger again after 5 seconds.
 
 ## Voices and sounds
 
