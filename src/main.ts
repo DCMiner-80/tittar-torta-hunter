@@ -35,6 +35,7 @@ const IMG_SRC = {
   michelada: '/images/michelada.png',
   torta1: '/images/torta-1.webp',
   torta2: '/images/torta-2.png',
+  bacon: '/images/bacon.png',
 } as const
 type ImgKey = keyof typeof IMG_SRC
 const images = {} as Record<ImgKey, HTMLImageElement>
@@ -83,7 +84,7 @@ interface Bacon {
   vx: number
   vy: number
   angle: number
-  spin: number
+  base: number // resting tilt; the slice rocks gently around it
   phase: number
 }
 
@@ -515,8 +516,8 @@ function resetWorld() {
       y,
       vx: Math.cos(a) * sp,
       vy: Math.sin(a) * sp,
-      angle: rng() * TAU,
-      spin: (rng() - 0.5) * 1.8,
+      angle: 0,
+      base: rng() * TAU,
       phase: rng() * TAU,
     })
   }
@@ -858,7 +859,7 @@ function update(dt: number) {
   // --- moving bacon slices: bounce around, and touching one strokes TIT-TAR out ---
   if (baconSafeT > 0) baconSafeT -= dt
   for (const b of bacons) {
-    b.angle += b.spin * dt
+    b.angle = b.base + Math.sin(animTime * 1.8 + b.phase) * 0.28
     let nx = b.x + b.vx * dt
     let ny = b.y + b.vy * dt
     // bounce off the world edges
@@ -894,14 +895,14 @@ function update(dt: number) {
     if (episodeT <= 0 && winIn <= 0 && baconSafeT <= 0) {
       const dx = player.x - b.x
       const dy = player.y - b.y
-      if (dx * dx + dy * dy < 58 * 58) {
+      if (dx * dx + dy * dy < 74 * 74) {
         const c = Math.cos(-b.angle)
         const s = Math.sin(-b.angle)
         const lx = dx * c - dy * s
         const ly = dx * s + dy * c
-        const qx = clamp(lx, -26, 26)
-        const qy = clamp(ly, -8, 8)
-        if (Math.hypot(lx - qx, ly - qy) < player.r + 3) triggerBaconStroke(b)
+        const qx = clamp(lx, -40, 40)
+        const qy = clamp(ly, -18, 18)
+        if (Math.hypot(lx - qx, ly - qy) < player.r + 2) triggerBaconStroke(b)
       }
     }
   }
@@ -1369,55 +1370,27 @@ function drawTaco(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
 }
 
 function drawBacon(ctx: CanvasRenderingContext2D, b: Bacon) {
+  const w = 108
+  const h = (w * images.bacon.height) / images.bacon.width
   ctx.save()
   ctx.translate(b.x, b.y)
   // soft warm glow so it can be seen in the dark
-  const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 52)
-  glow.addColorStop(0, 'rgba(255,140,70,0.28)')
+  const glow = ctx.createRadialGradient(0, 0, 8, 0, 0, 72)
+  glow.addColorStop(0, 'rgba(255,140,70,0.26)')
   glow.addColorStop(1, 'rgba(255,140,70,0)')
   ctx.fillStyle = glow
   ctx.beginPath()
-  ctx.arc(0, 0, 52, 0, TAU)
+  ctx.arc(0, 0, 72, 0, TAU)
   ctx.fill()
   ctx.rotate(b.angle)
-  ctx.fillStyle = 'rgba(0,0,0,0.38)'
+  // drop shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
   ctx.beginPath()
-  ctx.ellipse(4, 6, 34, 12, 0, 0, TAU)
+  ctx.ellipse(5, 8, w * 0.46, h * 0.42, 0, 0, TAU)
   ctx.fill()
-  const L = 64
-  const n = 18
-  const w = b.phase + animTime * 1.4
-  const wave = (x: number) => Math.sin((x / L) * Math.PI * 2.2 + w) * 4
-  const strip = (offset: number) => {
-    ctx.beginPath()
-    for (let i = 0; i <= n; i++) {
-      const x = -L / 2 + (i / n) * L
-      const y = wave(x) + offset
-      if (i === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
-    }
-    ctx.stroke()
-  }
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  // crispy dark edge
-  ctx.strokeStyle = '#53190b'
-  ctx.lineWidth = 16
-  strip(0)
-  // cooked meat
-  ctx.strokeStyle = '#a8402a'
-  ctx.lineWidth = 12
-  strip(0)
-  // fat streaks
-  ctx.strokeStyle = '#f2c9a2'
-  ctx.lineWidth = 3
-  ctx.setLineDash([9, 11])
-  strip(-2.5)
-  ctx.strokeStyle = '#e58a5c'
-  ctx.lineWidth = 2.5
-  ctx.setLineDash([6, 15])
-  strip(3)
-  ctx.setLineDash([])
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(images.bacon, -w / 2, -h / 2, w, h)
   ctx.restore()
 }
 
@@ -2030,7 +2003,7 @@ function render() {
   }
   ctx.restore()
   for (const b of bacons) {
-    if (b.x < left - 60 || b.x > right + 60 || b.y < top - 60 || b.y > bottom + 60) continue
+    if (b.x < left - 90 || b.x > right + 90 || b.y < top - 90 || b.y > bottom + 90) continue
     drawBacon(ctx, b)
   }
   drawPlayer(ctx)
