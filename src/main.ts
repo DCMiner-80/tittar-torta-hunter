@@ -22,6 +22,9 @@ const DISCOVER_RANGE = 560
 const HUNT_LIMIT = 14 // seconds without a snack before TIT-TAR strokes out
 const STROKE_TIME = 5 // how long the attack lasts
 const ECG_LEN = 150 // samples in the heart monitor trace
+const BACON_COUNT = 10 // moving bacon slices that cause a stroke on touch
+const BACON_SPEED_MIN = 65
+const BACON_SPEED_MAX = 125
 const INTRO_TIME = 2.7 // seconds of the announcer intro when a hunt starts
 const INTRO_LINE = 'The Great TIT-TAR Torta Hunter!'
 let introUtterance: SpeechSynthesisUtterance | null = null // kept alive so the voice is not cut off
@@ -72,6 +75,16 @@ interface Torta {
   bob: number
   voicePitch: number
   voiceRate: number
+}
+
+interface Bacon {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  angle: number
+  spin: number
+  phase: number
 }
 
 interface Taco {
@@ -158,6 +171,8 @@ let phase: Phase = 'title'
 let obstacles: Obstacle[] = []
 let items: Item[] = []
 let tortas: Torta[] = []
+let bacons: Bacon[] = []
+let baconSafeT = 0 // short grace period after touching bacon
 let tacos: Taco[] = []
 let particles: Particle[] = []
 let texts: FloatText[] = []
@@ -343,6 +358,8 @@ function resetWorld() {
   particles = []
   texts = []
   tortas = []
+  bacons = []
+  baconSafeT = 0
   inv.cheetos = 0
   inv.michelada = 0
   score = 0
@@ -476,6 +493,33 @@ function resetWorld() {
   spots.forEach((s, i) => {
     items.push({ kind: kinds[i], x: s.x, y: s.y, taken: false, phase: rng() * TAU })
   })
+
+  // Cooked bacon slices drift around the barrio. Touch one and TIT-TAR strokes out.
+  for (let i = 0; i < BACON_COUNT; i++) {
+    let x = WORLD_W / 2
+    let y = WORLD_H / 2
+    for (let tries = 0; tries < 400; tries++) {
+      const tx = 120 + rng() * (WORLD_W - 240)
+      const ty = 120 + rng() * (WORLD_H - 240)
+      if (Math.hypot(tx - player.x, ty - player.y) < 380) continue
+      if (hitsObstacle(tx, ty, 42)) continue
+      if (bacons.some((b) => Math.hypot(b.x - tx, b.y - ty) < 150)) continue
+      x = tx
+      y = ty
+      break
+    }
+    const a = rng() * TAU
+    const sp = BACON_SPEED_MIN + rng() * (BACON_SPEED_MAX - BACON_SPEED_MIN)
+    bacons.push({
+      x,
+      y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      angle: rng() * TAU,
+      spin: (rng() - 0.5) * 1.8,
+      phase: rng() * TAU,
+    })
+  }
 }
 
 // ---------- gameplay ----------
@@ -600,7 +644,7 @@ function updateFx(dt: number) {
   }
 }
 
-function startEpisode() {
+function startEpisode(cause: 'hunt' | 'bacon' = 'hunt') {
   episodeT = STROKE_TIME
   alarmT = 0
   bubblesMuted = true // no chatter, the heart alarm takes over
@@ -610,9 +654,21 @@ function startEpisode() {
     // speech is optional
   }
   app.classList.add('quake')
-  spawnParticles(player.x, player.y - 40, ['#ff4d4d', '#ff8c8c'], 10, 160, true)
-  addText(player.x, player.y - 126, '¡AY, MI CORAZÓN!', '#ff6b6b')
+  spawnParticles(player.x, player.y - 40, cause === 'bacon' ? ['#ff4d4d', '#c2562f', '#ffb37a'] : ['#ff4d4d', '#ff8c8c'], 12, 170, true)
+  addText(player.x, player.y - 126, cause === 'bacon' ? '¡AY, EL TOCINO!' : '¡AY, MI CORAZÓN!', cause === 'bacon' ? '#ffb37a' : '#ff6b6b')
   sfx.stroke()
+}
+
+// TIT-TAR touched a bacon slice: instant stroke, and the slice bounces away.
+function triggerBaconStroke(b: Bacon) {
+  baconSafeT = 1.6
+  const dx = b.x - player.x
+  const dy = b.y - player.y
+  const d = Math.hypot(dx, dy) || 1
+  const sp = Math.max(130, Math.hypot(b.vx, b.vy))
+  b.vx = (dx / d) * sp
+  b.vy = (dy / d) * sp
+  startEpisode('bacon')
 }
 
 function updateEcg(dt: number) {
@@ -797,6 +853,57 @@ function update(dt: number) {
       }
     }
     resolveObstacles(t, 32)
+  }
+
+  // --- moving bacon slices: bounce around, and touching one strokes TIT-TAR out ---
+  if (baconSafeT > 0) baconSafeT -= dt
+  for (const b of bacons) {
+    b.angle += b.spin * dt
+    let nx = b.x + b.vx * dt
+    let ny = b.y + b.vy * dt
+    // bounce off the world edges
+    if (nx < 80 || nx > WORLD_W - 80) {
+      b.vx *= -1
+      nx = clamp(nx, 80, WORLD_W - 80)
+    }
+    if (ny < 80 || ny > WORLD_H - 80) {
+      b.vy *= -1
+      ny = clamp(ny, 80, WORLD_H - 80)
+    }
+    // bounce off houses, cars and trees
+    if (hitsObstacle(nx, b.y, 24)) {
+      b.vx *= -1
+      nx = b.x
+    }
+    if (hitsObstacle(b.x, ny, 24)) {
+      b.vy *= -1
+      ny = b.y
+    }
+    if (hitsObstacle(nx, b.y, 24)) {
+      nx = b.x
+      b.vx *= -1
+    }
+    if (hitsObstacle(b.x, ny, 24)) {
+      ny = b.y
+      b.vy *= -1
+    }
+    b.x = clamp(nx, 60, WORLD_W - 60)
+    b.y = clamp(ny, 60, WORLD_H - 60)
+
+    // touching the slice = instant stroke
+    if (episodeT <= 0 && winIn <= 0 && baconSafeT <= 0) {
+      const dx = player.x - b.x
+      const dy = player.y - b.y
+      if (dx * dx + dy * dy < 58 * 58) {
+        const c = Math.cos(-b.angle)
+        const s = Math.sin(-b.angle)
+        const lx = dx * c - dy * s
+        const ly = dx * s + dy * c
+        const qx = clamp(lx, -26, 26)
+        const qy = clamp(ly, -8, 8)
+        if (Math.hypot(lx - qx, ly - qy) < player.r + 3) triggerBaconStroke(b)
+      }
+    }
   }
 
   // --- camera ---
@@ -1261,6 +1368,59 @@ function drawTaco(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.restore()
 }
 
+function drawBacon(ctx: CanvasRenderingContext2D, b: Bacon) {
+  ctx.save()
+  ctx.translate(b.x, b.y)
+  // soft warm glow so it can be seen in the dark
+  const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 52)
+  glow.addColorStop(0, 'rgba(255,140,70,0.28)')
+  glow.addColorStop(1, 'rgba(255,140,70,0)')
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  ctx.arc(0, 0, 52, 0, TAU)
+  ctx.fill()
+  ctx.rotate(b.angle)
+  ctx.fillStyle = 'rgba(0,0,0,0.38)'
+  ctx.beginPath()
+  ctx.ellipse(4, 6, 34, 12, 0, 0, TAU)
+  ctx.fill()
+  const L = 64
+  const n = 18
+  const w = b.phase + animTime * 1.4
+  const wave = (x: number) => Math.sin((x / L) * Math.PI * 2.2 + w) * 4
+  const strip = (offset: number) => {
+    ctx.beginPath()
+    for (let i = 0; i <= n; i++) {
+      const x = -L / 2 + (i / n) * L
+      const y = wave(x) + offset
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  // crispy dark edge
+  ctx.strokeStyle = '#53190b'
+  ctx.lineWidth = 16
+  strip(0)
+  // cooked meat
+  ctx.strokeStyle = '#a8402a'
+  ctx.lineWidth = 12
+  strip(0)
+  // fat streaks
+  ctx.strokeStyle = '#f2c9a2'
+  ctx.lineWidth = 3
+  ctx.setLineDash([9, 11])
+  strip(-2.5)
+  ctx.strokeStyle = '#e58a5c'
+  ctx.lineWidth = 2.5
+  ctx.setLineDash([6, 15])
+  strip(3)
+  ctx.setLineDash([])
+  ctx.restore()
+}
+
 function drawPlayer(ctx: CanvasRenderingContext2D) {
   const p = player
   const img = images.titTar
@@ -1504,6 +1664,7 @@ function renderTitle() {
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
         <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
+        <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them!</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
@@ -1868,6 +2029,10 @@ function render() {
     drawObstacle(ctx, o)
   }
   ctx.restore()
+  for (const b of bacons) {
+    if (b.x < left - 60 || b.x > right + 60 || b.y < top - 60 || b.y > bottom + 60) continue
+    drawBacon(ctx, b)
+  }
   drawPlayer(ctx)
   for (const tc of tacos) {
     drawTaco(ctx, tc.x, tc.y, 1.08, tc.angle + Math.sin((TACO_LIFE - tc.life) * 16) * 0.3)
@@ -2108,6 +2273,9 @@ async function boot() {
       },
       get items() {
         return items
+      },
+      get bacons() {
+        return bacons
       },
       get tacos() {
         return tacos

@@ -81,6 +81,9 @@ Safari). No install is needed.
   dim if he still needs it. Without both snacks she runs from him.
 - Hit a Torta with a taco while carrying both snacks: she is caught (+500).
   Catch all five to finish. Faster hunts give a bigger time bonus.
+- Moving bacon: 10 cooked bacon slices drift and bounce around the barrio.
+  They are obstacles: if TIT-TAR touches one, he strokes out at once for the
+  full 5 seconds, then the slice bounces away and he gets a short grace period.
 - Hunt timer (heart monitor at the bottom): TIT-TAR must collect a snack or
   catch a Torta at least every 14 seconds. If the timer hits zero he strokes
   out for 5 seconds: the screen shakes, the heart monitor spikes to 240 BPM
