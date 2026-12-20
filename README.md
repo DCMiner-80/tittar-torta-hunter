@@ -130,7 +130,18 @@ Safari). No install is needed.
   alternating on every 16th note), hi-hat on every 8th note, a crash cymbal at
   the top of each bar, and a distorted two-bar guitar power-chord riff. It
   starts after the intro, stops on the win screen, and `M` mutes it. The band
-  plays at low volume (`METAL_GAIN = 0.07`), well under the game sound effects.
+  plays at medium volume (`METAL_GAIN = 0.14`, twice the first value of 0.07), still
+  under the game sound effects.
+- **Title screen music:** while the title card is up, a looping NES-style
+  chiptune tune plays (`chipTick`, `updateChip`, `CHIP_BPM = 168`, eight bars).
+  It has the Mega Man 2 sound: a 25% pulse-wave lead melody, a 12.5% pulse
+  arpeggio on every 16th note, a triangle-wave bass, and noise drums (kick,
+  snare, hats, crash). It is set to the same loudness as the hunt music
+  (`CHIP_GAIN = 0.0315`, tuned by recording both tunes and matching their
+  levels; it stays at that level now that the hunt band is louder) and stops
+  as soon as the hunt starts. Browsers block sound
+  until the first click or key press, so the tune starts on the first click or
+  key on the title screen. `M` mutes it like everything else.
 
 ## Voices and sounds
 

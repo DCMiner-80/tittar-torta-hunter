@@ -519,7 +519,7 @@ function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
 
 const METAL_BPM = 192
 const METAL_STEP = 60 / METAL_BPM / 4 // one 16th note
-const METAL_GAIN = 0.07 // background music volume, low so it stays under the game sounds
+const METAL_GAIN = 0.14 // hunt music volume: twice the old 0.07, so the band is louder
 let metalOn = false
 let metalStepIdx = 0
 let metalAcc = 0
@@ -634,6 +634,143 @@ function updateMetal(dt: number) {
   while (metalAcc >= METAL_STEP && guard < 6) {
     metalAcc -= METAL_STEP
     metalTick()
+    guard++
+  }
+}
+
+// ---------- title screen band: NES-style chiptune (Mega Man 2 sound) ----------
+
+// While the title screen is up, a looping NES-style tune plays: two pulse-wave
+// channels (lead and fast arpeggio), a triangle bass and noise drums. It plays
+// at the same loudness as the hunt music (see CHIP_GAIN).
+const CHIP_BPM = 168
+const CHIP_STEP = 60 / CHIP_BPM / 4 // one 16th note
+const CHIP_STEPS = 8 * 16 // eight bars of 16 steps
+// Title music volume: kept at the old matched level (0.45 times the old 0.07 hunt gain),
+// so only the hunt band got louder.
+const CHIP_GAIN = 0.0315
+let chipStepIdx = 0
+let chipAcc = 0
+
+const midiHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
+
+// Pulse wave with a chosen duty cycle: 0.125 and 0.25 give the classic NES pulse sound.
+const pulseWaves = new Map<number, PeriodicWave>()
+function pulseWave(duty: number): PeriodicWave | null {
+  if (!ac) return null
+  const hit = pulseWaves.get(duty)
+  if (hit) return hit
+  const n = 48
+  const real = new Float32Array(n + 1)
+  const imag = new Float32Array(n + 1)
+  for (let i = 1; i <= n; i++) {
+    real[i] = Math.sin(TAU * i * duty) / (i * Math.PI)
+    imag[i] = (1 - Math.cos(TAU * i * duty)) / (i * Math.PI)
+  }
+  try {
+    const wave = ac.createPeriodicWave(real, imag)
+    pulseWaves.set(duty, wave)
+    return wave
+  } catch {
+    return null
+  }
+}
+
+function chipPulse(freq: number, dur: number, vol: number, duty: number, delay = 0) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + delay
+  const o = ac.createOscillator()
+  const wave = pulseWave(duty)
+  if (wave) o.setPeriodicWave(wave)
+  else o.type = 'square'
+  o.frequency.setValueAtTime(freq, t0)
+  const peak = Math.max(0.0002, vol)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.004)
+  g.gain.setValueAtTime(peak, t0 + Math.max(0.012, dur * 0.72))
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  o.connect(g)
+  g.connect(ac.destination)
+  o.start(t0)
+  o.stop(t0 + dur + 0.02)
+}
+
+// Chords: Em, C and D. Each has a triangle bass note and an arpeggio.
+const CHIP_CHORDS = [
+  { bass: 40, arp: [64, 67, 71, 76] }, // Em
+  { bass: 36, arp: [60, 64, 67, 72] }, // C
+  { bass: 38, arp: [62, 66, 69, 74] }, // D
+]
+// One chord per half bar (8 steps): Em Em C D, four times.
+const CHIP_PROGRESSION = [0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2]
+
+// Lead melody on the 25% pulse channel: [step, midi note, length in 16th steps].
+const CHIP_LEAD: [number, number, number][] = [
+  // bar 1
+  [0, 76, 2], [2, 76, 1], [3, 79, 1], [4, 83, 2], [6, 81, 1], [7, 79, 1],
+  [8, 76, 2], [10, 74, 1], [11, 76, 1], [12, 79, 2], [14, 78, 1], [15, 76, 1],
+  // bar 2
+  [16, 72, 2], [18, 76, 1], [19, 79, 1], [20, 84, 2], [22, 83, 1], [23, 79, 1],
+  [24, 74, 2], [26, 78, 1], [27, 81, 1], [28, 86, 2], [30, 81, 1], [31, 78, 1],
+  // bar 3
+  [32, 79, 1], [33, 76, 1], [34, 71, 1], [35, 76, 1], [36, 79, 1], [37, 83, 1], [38, 88, 2],
+  [40, 86, 1], [41, 83, 1], [42, 79, 1], [43, 81, 1], [44, 83, 2], [46, 81, 1], [47, 79, 1],
+  // bar 4
+  [48, 76, 2], [50, 79, 1], [51, 76, 1], [52, 72, 2], [54, 76, 1], [55, 79, 1],
+  [56, 78, 2], [58, 81, 1], [59, 78, 1], [60, 74, 2], [62, 76, 1], [63, 78, 1],
+  // bar 5
+  [64, 76, 2], [66, 76, 1], [67, 79, 1], [68, 83, 2], [70, 81, 1], [71, 79, 1],
+  [72, 76, 2], [74, 74, 1], [75, 76, 1], [76, 79, 2], [78, 83, 1], [79, 86, 1],
+  // bar 6
+  [80, 84, 2], [82, 83, 1], [83, 79, 1], [84, 76, 2], [86, 79, 1], [87, 84, 1],
+  [88, 86, 2], [90, 81, 1], [91, 78, 1], [92, 74, 1], [93, 76, 1], [94, 78, 1], [95, 81, 1],
+  // bar 7
+  [96, 83, 2], [98, 79, 1], [99, 76, 1], [100, 79, 1], [101, 83, 1], [102, 88, 2],
+  [104, 86, 1], [105, 83, 1], [106, 79, 1], [107, 81, 1], [108, 83, 2], [110, 81, 1], [111, 79, 1],
+  // bar 8
+  [112, 76, 2], [114, 79, 1], [115, 76, 1], [116, 84, 2], [118, 83, 1], [119, 79, 1],
+  [120, 78, 2], [122, 81, 1], [123, 78, 1], [124, 74, 2], [126, 78, 1], [127, 81, 1],
+]
+const CHIP_LEAD_BY_STEP = new Map<number, [number, number]>()
+for (const [step, note, len] of CHIP_LEAD) CHIP_LEAD_BY_STEP.set(step, [note, len])
+
+function chipTick() {
+  const s = chipStepIdx
+  const bar = Math.floor(s / 16)
+  const inBar = s % 16
+  const half = Math.floor(s / 8) % CHIP_PROGRESSION.length
+  const chord = CHIP_CHORDS[CHIP_PROGRESSION[half]]
+  // Drums: low kick on 1 and 3, noise snare on 2 and 4, noise hats on the 8ths, crash at the top.
+  if (inBar === 0 || inBar === 8) tone(150, 45, 0.08, 'sine', 0.2 * CHIP_GAIN)
+  if (inBar === 4 || inBar === 12) noiseBurst(0.075, 0.14 * CHIP_GAIN, 0, 1900, 0.6)
+  if (inBar % 2 === 0) noiseBurst(0.03, (inBar % 4 === 0 ? 0.04 : 0.028) * CHIP_GAIN, 0, 8200, 0.8)
+  if ((bar === 0 || bar === 4) && inBar === 0) noiseBurst(0.5, 0.1 * CHIP_GAIN, 0, 5200, 0.35)
+  // Triangle bass: root, root, octave, fifth on every 8th note.
+  const posInHalf = s % 8
+  if (posInHalf % 2 === 0) {
+    const offs = [0, 0, 12, 7][posInHalf / 2]
+    tone(midiHz(chord.bass + offs), midiHz(chord.bass + offs), CHIP_STEP * 1.7, 'triangle', 0.24 * CHIP_GAIN)
+  }
+  // 12.5% pulse arpeggio on every 16th note.
+  chipPulse(midiHz(chord.arp[inBar % 4]), CHIP_STEP * 0.9, 0.05 * CHIP_GAIN, 0.125)
+  // 25% pulse lead melody.
+  const n = CHIP_LEAD_BY_STEP.get(s)
+  if (n) chipPulse(midiHz(n[0]), Math.max(0.06, n[1] * CHIP_STEP * 0.86), 0.15 * CHIP_GAIN, 0.25)
+  chipStepIdx = (chipStepIdx + 1) % CHIP_STEPS
+}
+
+function updateChip(dt: number) {
+  // Browsers only make sound after a click or key press, so the tune waits for a running audio context.
+  if (phase !== 'title' || !ac || muted || ac.state !== 'running') {
+    chipAcc = 0
+    return
+  }
+  chipAcc += dt
+  let guard = 0
+  while (chipAcc >= CHIP_STEP && guard < 6) {
+    chipAcc -= CHIP_STEP
+    chipTick()
     guard++
   }
 }
@@ -1243,6 +1380,7 @@ function update(dt: number) {
   animTime += dt
   updateFx(dt)
   updateEcg(dt)
+  updateChip(dt)
   if (phase !== 'playing') return
 
   if (barnCool > 0) barnCool -= dt
@@ -2866,10 +3004,24 @@ muteBtn.addEventListener('click', () => {
 
 overlayEl.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('button')
-  if (!btn) return
+  if (!btn) {
+    // A click on the title screen wakes the sound, so the title music can play.
+    if (phase === 'title') ensureAudio()
+    return
+  }
   ensureAudio()
   startRun()
 })
+
+// Browsers block sound until the first click or tap, so wake the audio on any
+// pointer press while the title screen is up (the title music starts with it).
+window.addEventListener(
+  'pointerdown',
+  () => {
+    if (phase === 'title') ensureAudio()
+  },
+  true,
+)
 
 // Announcer voice for the intro, using the speech built into the browser.
 // Deep announcer voice: slow and low, the same sound as the intro.
@@ -2982,6 +3134,7 @@ function startRun() {
 
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault()
+  if (phase === 'title') ensureAudio() // a key press wakes the sound on the title screen
   keys.add(e.code)
   if (e.code === 'KeyM') toggleMute()
   if (e.code === 'KeyF' && !e.repeat) toggleFullscreen()
@@ -3404,6 +3557,12 @@ async function boot() {
       },
       get voiceRawCount() {
         return Object.keys(rawVoiceClips).length
+      },
+      get chipStep() {
+        return chipStepIdx
+      },
+      get audioState() {
+        return ac ? ac.state : 'none'
       },
     }
   }
