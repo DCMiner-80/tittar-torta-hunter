@@ -87,7 +87,14 @@ Safari). No install is needed.
   You can shoot a slice with a taco to destroy it. When a slice is destroyed,
   all Tortas get excited for a few seconds: they hop, hearts fly, pig grunts
   and burps play (`sfx.excited`), and each Torta squeals her mating call
-  (`MATING_CALLS`) in her own voice.
+  (`MATING_CALLS`) in her own voice. The oinks and burps are real recordings
+  (`public/audio/pig-oink.mp3`, `public/audio/burp.mp3`); if they cannot load,
+  the game makes the sounds with its own synth fallback.
+
+Sound credits (both CC0 / public domain, from Freesound):
+
+- `pig-oink.mp3` — "Angry Pig Oinking" by Jofae (freesound.org/s/352698)
+- `burp.mp3` — "Burp.wav" by Pingel (freesound.org/s/12730)
 - Hunt timer (heart monitor at the bottom): TIT-TAR must collect a snack or
   catch a Torta at least every 14 seconds. If the timer hits zero he strokes
   out for 5 seconds: the screen shakes, the heart monitor spikes to 240 BPM

@@ -309,6 +309,62 @@ function ensureAudio() {
     }
   }
   if (ac && ac.state === 'suspended') void ac.resume()
+  decodeSamples()
+}
+
+// Real recordings for the Tortas' pig oinks and burps (CC0, see README).
+const samples: { oink: AudioBuffer | null; burp: AudioBuffer | null } = { oink: null, burp: null }
+const rawSamples: { oink: ArrayBuffer | null; burp: ArrayBuffer | null } = { oink: null, burp: null }
+
+async function preloadSamples() {
+  const grab = async (url: string) => {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) return null
+      return await res.arrayBuffer()
+    } catch {
+      return null
+    }
+  }
+  ;[rawSamples.oink, rawSamples.burp] = await Promise.all([grab('/audio/pig-oink.mp3'), grab('/audio/burp.mp3')])
+  decodeSamples()
+}
+
+function decodeSamples() {
+  if (!ac) return
+  const dec = (data: ArrayBuffer | null, key: 'oink' | 'burp') => {
+    if (!data || samples[key]) return
+    try {
+      const copy = data.slice(0)
+      ac!.decodeAudioData(copy, (buf) => {
+        samples[key] = buf
+      }, () => {
+        // keep the synth fallback
+      })
+    } catch {
+      // keep the synth fallback
+    }
+  }
+  dec(rawSamples.oink, 'oink')
+  dec(rawSamples.burp, 'burp')
+}
+
+// Play a slice of a recorded sample.
+function playSample(buf: AudioBuffer, offset: number, dur: number, gain: number, rate = 1, delay = 0) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + Math.max(0, delay)
+  const wall = dur / rate
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  src.playbackRate.value = rate
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t0 + 0.015)
+  g.gain.setValueAtTime(Math.max(0.0002, gain), t0 + Math.max(0.02, wall - 0.07))
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + wall)
+  src.connect(g)
+  g.connect(ac.destination)
+  src.start(t0, offset, dur)
 }
 
 function tone(freq: number, freq2: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
@@ -420,7 +476,16 @@ const sfx = {
     tone(660, 1040, 0.1, 'triangle', 0.12, 0.02)
   },
   excited: () => {
-    // oink oink ... buuurp ... oink, burp
+    // Real recordings first: pig oinks from a farm recording and a real burp.
+    if (samples.oink && samples.burp) {
+      playSample(samples.oink, 0.04, 0.64, 1.35, 1.06, 0) // oink
+      playSample(samples.oink, 2.34, 0.84, 1.25, 1.0, 0.66) // oink (deeper)
+      playSample(samples.burp, 0.0, 0.98, 1.0, 0.88, 1.5) // buuurp
+      playSample(samples.oink, 0.86, 0.3, 1.25, 1.18, 2.52) // quick oink
+      playSample(samples.burp, 0.0, 0.5, 0.85, 0.8, 2.86) // short burp
+      return
+    }
+    // Fallback synth: oink oink ... buuurp ... oink, burp
     growl(215, 120, 0.11, 0.16, 0, 38)
     noiseBurst(0.09, 0.07, 0, 900)
     growl(255, 130, 0.13, 0.16, 0.16, 44)
@@ -2389,6 +2454,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 async function boot() {
   resize()
   try {
+    void preloadSamples()
     const keysList = Object.keys(IMG_SRC) as ImgKey[]
     const loaded = await Promise.all(keysList.map((k) => loadImage(IMG_SRC[k])))
     keysList.forEach((k, i) => {
