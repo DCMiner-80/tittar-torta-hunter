@@ -2521,7 +2521,7 @@ function renderTitle() {
         <div class="pick sm"><img src="/images/torta-2.png" alt="Torta 2" /></div>
       </div>
       <h1><span>TIT-TAR</span><small>the TORTAS HUNTER</small></h1>
-      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the barrio. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
+      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the concert festival. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
       <div class="how">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</div>
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
