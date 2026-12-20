@@ -34,6 +34,9 @@ const TYPES = {
   '.json': 'application/json',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
 }
 
 const server = createServer((req, res) => {

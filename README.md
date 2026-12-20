@@ -1,29 +1,43 @@
 # TIT-TAR the TORTAS HUNTER
 
 A top-down 2D taco shooter for the browser. TIT-TAR, shown as his full-body
-photo, hunts five TORTAS who hide in a dark barrio. He must find the Flamin'
-Hot Cheetos and the Micheladas, shoot them with tacos to grab them, then shoot
-each TORTA with a taco (while he carries one Cheetos and one Michelada) to win
-  her over. Catch all five Tortas to win. A Torta runs away if TIT-TAR comes
-close without snacks, and she teases him with flirty lines in a speech bubble
-(the lines are in `TAUNTS` in `src/main.ts`). Speech bubbles are read out loud
-by the browser's built-in voices: each Torta has her own voice (pitch and
-rate in `TORTA_VOICES`) and uses a female Spanish voice when the computer has
-one, so she sounds Latina. If the computer has no Spanish voice, she uses a
-female English voice. Newer natural/online voices are picked before the old
-desktop voices (see `pickVoice`). TIT-TAR and the announcer use a deep male
-voice. Speech pauses while he strokes out and when muted (`M`).
+photo, hunts five TORTAS who hide in a dark barrio. He collects Flamin' Hot
+Cheetos and Micheladas, shoots tacos, dodges the moving bacon slices, and
+catches all five Tortas to win.
 
-Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries.
+Created by Developer: Doug Cimini (a.k.a. ~Z3r0~Divisi0n~3rr0r~).
+
+Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries and no
+backend. The game runs fully in the browser and saves the best score in
+`localStorage` (key `tittar-best`).
 
 ## Run it
 
+You need [Bun](https://bun.sh) (or Node.js with npm).
+
 ```sh
 bun install
-bun run dev       # starts the local helper, Vite and the Worker at http://127.0.0.1:5192
-bun run build     # dist/client and dist/worker/index.js
+bun run dev        # dev server at http://127.0.0.1:5192
+bun run build      # static build in dist/client
 bun run typecheck
 ```
+
+To try the built game locally, run `bun run share` (it serves `dist/client` on
+port 8080) or any static web server pointed at `dist/client`. The game loads
+its images and sounds with web requests, so serve it over HTTP, do not
+open `index.html` as a file.
+
+## Let a friend play (local share, no publishing)
+
+```sh
+bun run build
+bun run share
+```
+
+Serves `dist/client` on port 8080 for every device on your Wi-Fi. The script
+prints your local links, for example `http://192.168.1.23:8080`. On Windows,
+allow Node.js through the firewall on private networks when it asks. Press
+Ctrl+C to stop. If the port is busy: `node scripts/share.mjs --port 8081`.
 
 ## Let a friend play from another network (tunnel, no publishing)
 
@@ -32,26 +46,13 @@ bun run build
 bun run friend
 ```
 
-This serves the game on `127.0.0.1:8080` and opens a free Cloudflare Quick
-Tunnel. The first run downloads the tunnel client (`cloudflared`) into
-`.tools/`. After a few seconds it prints a public link like
+Serves the game on `127.0.0.1:8080` and opens a free Cloudflare Quick Tunnel.
+The first run downloads the tunnel client (`cloudflared`) into `.tools/`. After
+a few seconds it prints a public link like
 `https://something-words.trycloudflare.com`. Send that link to your friend.
-The link is public while the window stays open, and it stops working when you
+The link is public while the window stays open and stops working when you
 press Ctrl+C. Each run gives a new link. On a Mac, install the client first
 with `brew install cloudflared`.
-
-## Let a friend play on your Wi-Fi (no publishing)
-
-```sh
-bun run build
-bun run share   # serves dist/client on port 8080 for every device on your network
-```
-
-The script prints your local links, for example `http://192.168.1.23:8080`. Send
-that link to your friend. Their computer or phone must be on the same Wi-Fi or
-router. On Windows, allow Node.js through the firewall on private networks when
-it asks. Keep the terminal open while they play, and press Ctrl+C to stop. If
-the port is busy, use `node scripts/share.mjs --port 8081`.
 
 ## Controls
 
@@ -68,53 +69,72 @@ Safari). No install is needed.
 
 ## How to play
 
-- Intro: every hunt starts with an announcer intro (about 3 seconds). The
-  screen shows "THE GREAT TIT-TAR TORTA HUNTER", a fanfare plays, and the
-  browser's built-in speech says "The Great TIT-TAR Torta Hunter!" in a deep
-  voice. The game waits until the intro ends. Pressing `M` (mute) silences it.
-- Cheetos bags and Michelada cups are scattered around the map and glow in the
-  dark. A taco hit collects one (+50). Houses, cars and trees block tacos.
-- The five Tortas wander the barrio and stay hidden until TIT-TAR gets close.
-  Once seen, a portrait marker at the screen edge points to them with the
-  distance, and she calls out a taunt line in a speech bubble.
-- A Torta shows the snacks she wants above her head: bright if TIT-TAR has it,
-  dim if he still needs it. Without both snacks she runs from him.
-- Hit a Torta with a taco while carrying both snacks: she is caught (+500).
-  Catch all five to finish. Faster hunts give a bigger time bonus.
-- Moving bacon: 10 cooked bacon slices drift and bounce around the barrio.
-  They are obstacles: if TIT-TAR touches one, he strokes out at once for the
-  full 5 seconds, then the slice bounces away and he gets a short grace period.
-  You can shoot a slice with a taco to destroy it. When a slice is destroyed,
-  all Tortas get excited for a few seconds: they hop, hearts fly, pig grunts
-  and burps play (`sfx.excited`), and each Torta squeals her mating call
-  (`MATING_CALLS`) in her own voice. The oinks and burps are real recordings
-  (`public/audio/pig-oink.mp3`, `public/audio/burp.mp3`); if they cannot load,
-  the game makes the sounds with its own synth fallback.
+- **Intro:** every hunt starts with a short announcer intro. The screen shows
+  "THE GREAT TIT-TAR TORTA HUNTER", a fanfare plays, and the browser's speech
+  says "The Great TIT-TAR Torta Hunter!" in a deep, slow announcer voice. The
+  game waits until the intro ends. Pressing `M` silences it.
+- **Snacks:** 12 Cheetos bags and 12 Micheladas are scattered around the map
+  and glow in the dark. Touch one or hit it with a taco to collect it (+50).
+- **Tortas:** the five Tortas wander the barrio and stay hidden until TIT-TAR
+  gets close. Once seen, a portrait marker at the screen edge points to them
+  with the distance. Each Torta shows the snacks she wants above her head
+  (bright if TIT-TAR has it, dim if he still needs it). Without both snacks
+  she runs from him. She also teases him with flirty lines in a speech bubble
+  (`TAUNTS` in `src/main.ts`).
+- **Catch a Torta:** hit her with a taco while carrying both snacks (+500).
+  Catch all five to win. Faster hunts give a bigger time bonus. Houses, cars
+  and trees block tacos.
+- **Hunt timer:** TIT-TAR must collect a snack or catch a Torta at least every
+  14 seconds. If the timer hits zero he strokes out for 5 seconds: the screen
+  shakes, the heart monitor spikes to 240 BPM with an alarm, "TIT-TAR is
+  STROKING OUT!!!" covers the screen, and he cannot throw tacos and moves
+  slower until it ends. The timer then resets.
+- **Moving bacon:** 10 cooked bacon slices (the bacon photo) drift and bounce
+  around the barrio. They are obstacles: if TIT-TAR touches one, he strokes
+  out at once for the full 5 seconds. The slice bounces away and he gets a
+  short grace period.
+- **Shoot the bacon:** a taco that hits a bacon slice destroys it (+ the
+  "¡TOCINO MUERTO!" text and a pop). Every Torta that is not caught yet then
+  gets excited for about 3 seconds: she hops, pink hearts fly, pig oinks and
+  burps play, and each Torta squeals her mating call (`MATING_CALLS`) in her
+  own voice, one after another.
+
+## Voices and sounds
+
+- Speech bubbles are read out loud by the browser's built-in speech system.
+  Each Torta has her own pitch and rate (`TORTA_VOICES`). The Tortas use a
+  female Spanish voice when the computer has one and a female English voice
+  otherwise. Newer natural/online voices are picked before the old desktop
+  voices (see `pickVoice`). TIT-TAR and the announcer use a deep male voice.
+  Speech pauses while he strokes out and when muted (`M`).
+- All other sound effects are synthesised with the Web Audio API
+  (`tone`, `growl`, `noiseBurst` and `sfx` in `src/main.ts`).
+- The excited pig oinks and burps use real recordings in `public/audio/`. If
+  they cannot load, the game falls back to its own synth growl sounds.
 
 Sound credits (both CC0 / public domain, from Freesound):
 
-- `pig-oink.mp3` — "Angry Pig Oinking" by Jofae (freesound.org/s/352698)
-- `burp.mp3` — "Burp.wav" by Pingel (freesound.org/s/12730)
-- Hunt timer (heart monitor at the bottom): TIT-TAR must collect a snack or
-  catch a Torta at least every 14 seconds. If the timer hits zero he strokes
-  out for 5 seconds: the screen shakes, the heart monitor spikes to 240 BPM
-  with an alarm, "TIT-TAR is STROKING OUT!!!" covers the screen, and he
-  cannot throw tacos and moves slower until it ends. The timer then resets.
-- Best score is saved in the browser (`localStorage`, key `tittar-best`).
+- `public/audio/pig-oink.mp3` — "Angry Pig Oinking" by Jofae
+  (https://freesound.org/s/352698)
+- `public/audio/burp.mp3` — "Burp.wav" by Pingel
+  (https://freesound.org/s/12730)
 
 ## Where things are
 
 - `src/main.ts`: the whole game (world generation, input, rules, drawing, HUD,
-  synthesised sound).
+  voices, sound).
 - `src/game.css`: HUD, start card and win card.
 - `public/images/`: the game art. `tit-tar.jpg` is TIT-TAR (the full photo is
   drawn as the player sprite, nothing cropped), `torta-1.webp` and
   `torta-2.png` are the Tortas, `cheetos.png` and `michelada.png` are the
-  snacks (backgrounds removed so they sit cleanly on the dark map).
+  snacks, and `bacon.png` is the bacon obstacle (all with the backgrounds
+  removed so they sit cleanly on the dark map).
+- `public/audio/`: the pig oink and burp recordings.
 - `index.html`: title, description, theme color and favicon.
+- `scripts/share.mjs`, `scripts/friend.mjs`: local network share and Cloudflare
+  tunnel.
 
-The folder also still holds the earlier jet game modules (`src/engine`,
-`src/render`, `src/assets`, `src/audio`, `src/net`, `src/ui`, `src/sdk`,
-`src/worker`), its scripts and its tests. The new game does not import them.
-The Worker and `deploy.json` stay as they are so `bun run build` keeps
-producing the deploy layout.
+## Releases
+
+Releases are on the GitHub Releases page with a downloadable zip of the built
+game (`dist/client`) attached.

@@ -11,7 +11,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["bun-types", "@cloudflare/workers-types"]
+    "types": ["vite/client"]
   },
-  "include": ["src", "tests", "scripts", "freebuff-realtime/browser.d.ts"]
+  "include": ["src"]
 }
