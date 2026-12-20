@@ -70,6 +70,8 @@ interface Torta {
   tauntT: number
   lastLine: number
   bob: number
+  voicePitch: number
+  voiceRate: number
 }
 
 interface Taco {
@@ -110,6 +112,15 @@ const TORTA_DEFS: { name: string; img: ImgKey }[] = [
   { name: 'TORTA #3', img: 'torta1' },
   { name: 'TORTA #4', img: 'torta2' },
   { name: 'TORTA #5', img: 'torta1' },
+]
+
+// Each Torta gets her own voice: a pitch and a speed.
+const TORTA_VOICES: { pitch: number; rate: number }[] = [
+  { pitch: 1.5, rate: 1.05 }, // Torta #1: bright and fast
+  { pitch: 1.15, rate: 0.95 }, // Torta #2: warm and smooth
+  { pitch: 1.75, rate: 1.1 }, // Torta #3: high and bubbly
+  { pitch: 0.95, rate: 0.9 }, // Torta #4: low and slow
+  { pitch: 1.35, rate: 1.0 }, // Torta #5: sweet and steady
 ]
 
 // What the Tortas tease TIT-TAR with when he gets close.
@@ -159,8 +170,11 @@ let caughtCount = 0
 let winIn = 0
 let huntT = HUNT_LIMIT
 let introT = 0
+let bubblesMuted = false // speech bubbles pause while TIT-TAR strokes out
 let episodeT = 0
 let alarmT = 0
+let bubbleUtterance: SpeechSynthesisUtterance | null = null // kept alive so voices are not cut off
+let bubbleSpeak: (text: string, pitch: number, rate: number) => void = () => {}
 let ecgTime = 0
 let ecgSamples: number[] = new Array(ECG_LEN).fill(0)
 const player = { x: WORLD_W / 2, y: WORLD_H / 2 + 30, r: 22, aim: 0, cool: 0, walk: 0, moving: false }
@@ -429,6 +443,8 @@ function resetWorld() {
       tauntT: 0.8 + rng() * 1.6,
       lastLine: -1,
       bob: rng() * TAU,
+      voicePitch: TORTA_VOICES[i % TORTA_VOICES.length].pitch,
+      voiceRate: TORTA_VOICES[i % TORTA_VOICES.length].rate,
     })
   })
 
@@ -501,6 +517,11 @@ function shoot() {
   sfx.shoot()
 }
 
+function speakTitTar(text: string) {
+  if (muted || bubblesMuted) return
+  bubbleSpeak(text, 0.45, 1.05) // TIT-TAR's own deep voice
+}
+
 function collectItem(item: Item) {
   item.taken = true
   inv[item.kind]++
@@ -510,6 +531,7 @@ function collectItem(item: Item) {
   addText(item.x, item.y - 28, item.kind === 'cheetos' ? '+50 ¡CHEETOS!' : '+50 ¡MICHELADA!', '#fff3c4')
   bumpStat(item.kind)
   sfx.collect()
+  speakTitTar(item.kind === 'cheetos' ? '¡Cheetos! ¡Sí!' : '¡Michelada! ¡Órale!')
 }
 
 function hitTorta(t: Torta) {
@@ -527,6 +549,7 @@ function hitTorta(t: Torta) {
     addText(t.x, t.y - 72, '¡TORTA ATRAPADA! +500', '#ff9ccf')
     bumpStat('tortas')
     sfx.catchTorta()
+    bubbleSpeak('¡Ay, papi!', t.voicePitch, t.voiceRate)
     if (caughtCount >= tortas.length) winIn = 1.4
   } else {
     const missing: string[] = []
@@ -538,6 +561,7 @@ function hitTorta(t: Torta) {
     addText(t.x, t.y - 70, 'MISS!', '#ffd34d')
     bumpStat('tortaHit')
     sfx.deny()
+    bubbleSpeak(t.bubble, t.voicePitch, t.voiceRate)
   }
 }
 
@@ -578,6 +602,12 @@ function updateFx(dt: number) {
 function startEpisode() {
   episodeT = STROKE_TIME
   alarmT = 0
+  bubblesMuted = true // no chatter, the heart alarm takes over
+  try {
+    window.speechSynthesis?.cancel()
+  } catch {
+    // speech is optional
+  }
   app.classList.add('quake')
   spawnParticles(player.x, player.y - 40, ['#ff4d4d', '#ff8c8c'], 10, 160, true)
   addText(player.x, player.y - 126, '¡AY, MI CORAZÓN!', '#ff6b6b')
@@ -610,6 +640,7 @@ function update(dt: number) {
     if (introT <= 0) {
       introT = 0
       hudEl.classList.remove('intro')
+      bubblesMuted = false
     }
     updateCamera()
     return
@@ -629,6 +660,7 @@ function update(dt: number) {
       episodeT = 0
       huntT = HUNT_LIMIT
       app.classList.remove('quake')
+      bubblesMuted = false
     }
   } else if (winIn <= 0) {
     huntT -= dt
@@ -727,6 +759,7 @@ function update(dt: number) {
         t.bubble = TAUNTS[idx]
         t.bubbleT = 3
         t.tauntT = 4.2 + Math.random() * 2.2
+        bubbleSpeak(t.bubble, t.voicePitch, t.voiceRate)
       }
     } else if (t.tauntT > 1.4) {
       t.tauntT = 1.4
@@ -1523,6 +1556,41 @@ function toggleMute() {
   }
   setMuteIcon()
 }
+
+// Voice for every speech bubble. Each Torta has her own pitch and rate.
+function speakLine(text: string, pitch: number, rate: number) {
+  if (muted || bubblesMuted) return
+  try {
+    const synth = window.speechSynthesis
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+    synth.cancel()
+    const u = new SpeechSynthesisUtterance(text)
+    bubbleUtterance = u
+    u.lang = 'en-US'
+    u.pitch = clamp(pitch, 0.1, 2)
+    u.rate = clamp(rate, 0.5, 2)
+    u.volume = 1
+    // Each character picks a fitting system voice: female for the Tortas, a
+    // deep male one for TIT-TAR.
+    const voices = synth.getVoices()
+    if (voices.length) {
+      const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+      const maleNames = /guy|david|mark|alex|daniel|fred|albert|christopher|eric|roger|steffan/i
+      const femaleNames = /zira|aria|jenny|samantha|susan|karen|moira|tessa|victoria|female/i
+      let pick: SpeechSynthesisVoice | undefined
+      if (pitch < 0.8) {
+        pick = en.find((v) => maleNames.test(v.name) && !femaleNames.test(v.name)) || en[0] || voices[0]
+      } else {
+        pick = en.find((v) => femaleNames.test(v.name)) || en[0] || voices[0]
+      }
+      if (pick) u.voice = pick
+    }
+    synth.speak(u)
+  } catch {
+    // Speech is optional; the bubble still shows on screen.
+  }
+}
+bubbleSpeak = speakLine
 
 // ---------- full screen ----------
 
