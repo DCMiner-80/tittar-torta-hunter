@@ -82,7 +82,7 @@ Safari). No install is needed.
   she runs from him. She also teases him with flirty lines in a speech bubble
   (`TAUNTS` in `src/main.ts`).
 - **Catch a Torta:** hit her with a taco while carrying both snacks (+500).
-  Catch all five to win. Faster hunts give a bigger time bonus. Houses, cars
+  Catch all five to win. Faster hunts give a bigger time bonus. Speaker towers, cars
   and trees block tacos.
 - **Hunt timer:** TIT-TAR must collect a snack or catch a Torta at least every
   14 seconds. If the timer hits zero he strokes out for 5 seconds: the screen
@@ -104,7 +104,7 @@ Safari). No install is needed.
 - **Safe space:** THE CL@W OF DE@TH B@RN is a death metal barn (black plank
   walls, red trim, spiked roof, red pentagram, blood drips, glowing red
   windows, red "THE CL@W OF DE@TH B@RN" sign, pulsing red glow). It is solid,
-  like a house. Touch it and TIT-TAR yells "AHHHH, my safe space! I am the
+  like a small barn. Touch it and TIT-TAR yells "AHHHH, my safe space! I am the
   Great TIT-TAR Torta Hunter!" in a deep, natural male voice (`speakDeep`).
   He then spins his aim around in circles for about 3.5 seconds, the same look
   he gets when the cursor circles him, while hearts and a death-metal power

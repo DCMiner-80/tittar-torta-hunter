@@ -48,7 +48,7 @@ interface Rect {
   h: number
 }
 
-type Obstacle = Rect & { kind: 'house' | 'car' | 'tree' | 'barn'; tone: number }
+type Obstacle = Rect & { kind: 'tower' | 'car' | 'tree' | 'barn'; tone: number }
 
 type ItemKind = 'cheetos' | 'michelada'
 interface Item {
@@ -161,14 +161,7 @@ const MATING_CALLS = [
   '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
 ]
 
-const HOUSE_TONES = [
-  { wall: '#ecd9b0', roof: '#b5502e' },
-  { wall: '#e0977a', roof: '#8f3c22' },
-  { wall: '#a9c7cf', roof: '#a8452b' },
-  { wall: '#e6b4ad', roof: '#983f2a' },
-  { wall: '#c3d6a6', roof: '#b0582f' },
-  { wall: '#f0d9a0', roof: '#7d3a26' },
-]
+const TOWER_ACCENTS = ['#ff2d3d', '#ff9d2e', '#ffd34d', '#b44dff']
 const CAR_TONES = ['#c8402f', '#2f8f8a', '#e3b23c', '#3e5fa8', '#d6d6d6', '#7b4a9e']
 const ITEM_COLORS: Record<ItemKind, string[]> = {
   cheetos: ['#ff9d2e', '#e33b2e', '#ffd84d', '#ff6a1e'],
@@ -703,7 +696,7 @@ function resetWorld() {
   }
 
   for (let i = 0; i < 12; i++) {
-    tryPlace('house', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * HOUSE_TONES.length))
+    tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
   }
   for (let i = 0; i < 9; i++) {
     const vertical = rng() < 0.5
@@ -727,7 +720,7 @@ function resetWorld() {
   }
   obstacles.push({ ...barn, kind: 'barn', tone: 0 })
 
-  // Tortas: far from TIT-TAR, spread out from each other, never inside a house.
+  // Tortas: far from TIT-TAR, spread out from each other, never inside a tower.
   const tortaSpots: { x: number; y: number }[] = []
   for (let i = 0; i < TORTA_DEFS.length; i++) {
     for (let tries = 0; tries < 900; tries++) {
@@ -1308,7 +1301,7 @@ function update(dt: number) {
       b.vy *= -1
       ny = clamp(ny, 80, WORLD_H - 80)
     }
-    // bounce off houses, cars and trees
+    // bounce off speaker towers, cars and trees
     if (hitsObstacle(nx, b.y, 24)) {
       b.vx *= -1
       nx = b.x
@@ -1714,89 +1707,111 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath()
 }
 
-function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle) {
+function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, animTime: number) {
   ctx.save()
   ctx.translate(o.x, o.y)
-  if (o.kind === 'house') {
-    const tone = HOUSE_TONES[o.tone % HOUSE_TONES.length]
-    const roofH = Math.min(46, o.h * 0.36)
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'
-    roundRect(ctx, 10, 12, o.w, o.h, 8)
+  if (o.kind === 'tower') {
+    // Concert speaker tower: a tall steel truss full of stacked speaker cabinets.
+    const accent = TOWER_ACCENTS[o.tone % TOWER_ACCENTS.length]
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 8 + o.x * 0.01)
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'
+    roundRect(ctx, 12, 14, o.w, o.h, 6)
     ctx.fill()
-    // wall
-    ctx.fillStyle = tone.wall
-    ctx.strokeStyle = '#2a1c14'
+    // steel truss frame
+    ctx.fillStyle = '#1b1720'
+    ctx.strokeStyle = '#4a4350'
     ctx.lineWidth = 3
-    roundRect(ctx, 0, 0, o.w, o.h, 6)
+    roundRect(ctx, 0, 0, o.w, o.h, 5)
     ctx.fill()
     ctx.stroke()
-    // roof band
-    ctx.save()
-    roundRect(ctx, 0, 0, o.w, o.h, 6)
-    ctx.clip()
-    ctx.fillStyle = tone.roof
-    ctx.fillRect(0, 0, o.w, roofH)
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)'
+    ctx.strokeStyle = '#2c2630'
     ctx.lineWidth = 2
-    for (let x = 14; x < o.w; x += 20) {
+    for (let x = 16; x < o.w; x += 16) {
       ctx.beginPath()
       ctx.moveTo(x, 0)
-      ctx.lineTo(x, roofH)
+      ctx.lineTo(x, o.h)
       ctx.stroke()
     }
-    ctx.strokeStyle = '#2a1c14'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(0, roofH)
-    ctx.lineTo(o.w, roofH)
-    ctx.stroke()
-    ctx.restore()
-    // door
-    const doorW = 28
-    const doorH = 38
-    const dx = o.w / 2 - doorW / 2
-    const dy = o.h - doorH
-    if (dy > roofH + 6) {
-      ctx.fillStyle = '#4b2b17'
-      ctx.strokeStyle = '#2a1c14'
-      ctx.lineWidth = 2
+    // top line-array: curved row of hanging speakers
+    ctx.fillStyle = '#0d0b12'
+    ctx.strokeStyle = '#3d3745'
+    ctx.lineWidth = 2
+    const cols = Math.max(2, Math.round(o.w / 46))
+    const cabW = (o.w - 16) / cols
+    for (let c = 0; c < cols; c++) {
+      const cx = 8 + cabW * c + cabW / 2
       ctx.beginPath()
-      ctx.moveTo(dx, o.h)
-      ctx.lineTo(dx, dy + 8)
-      ctx.arc(dx + doorW / 2, dy + 8, doorW / 2, Math.PI, 0)
-      ctx.lineTo(dx + doorW, o.h)
+      ctx.moveTo(cx - cabW / 2 + 3, 6)
+      ctx.lineTo(cx + cabW / 2 - 3, 6)
+      ctx.lineTo(cx + cabW / 2 - 6, 24)
+      ctx.lineTo(cx - cabW / 2 + 6, 24)
       ctx.closePath()
       ctx.fill()
       ctx.stroke()
-      ctx.fillStyle = '#ffd34d'
-      ctx.beginPath()
-      ctx.arc(dx + doorW - 6, dy + doorH / 2 + 4, 2, 0, TAU)
-      ctx.fill()
     }
-    // windows
-    const winY = roofH + (o.h - roofH - 38) / 2 + 2
-    if (o.h - roofH > 54) {
-      for (const side of [-1, 1]) {
-        const wx = o.w / 2 + side * (o.w / 2 - 30) - 13
-        ctx.save()
-        ctx.shadowColor = 'rgba(255,205,90,0.9)'
-        ctx.shadowBlur = 14
-        ctx.fillStyle = '#ffd978'
-        ctx.strokeStyle = '#2a1c14'
+    // stacked cabinets: horn on top, two big woofers below
+    const top = 28
+    const rows = Math.max(2, Math.round((o.h - top - 8) / 56))
+    const rowH = (o.h - top - 8) / rows
+    for (let r = 0; r < rows; r++) {
+      const ry = top + rowH * r
+      for (let c = 0; c < cols; c++) {
+        const cx = 8 + cabW * c + cabW / 2
+        const cw = cabW - 6
+        ctx.fillStyle = '#141019'
+        ctx.strokeStyle = '#3a3342'
         ctx.lineWidth = 2
-        roundRect(ctx, wx, winY, 26, 22, 3)
+        roundRect(ctx, cx - cw / 2, ry + 2, cw, rowH - 5, 3)
         ctx.fill()
-        ctx.restore()
-        ctx.strokeStyle = '#4b2b17'
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(wx + 13, winY)
-        ctx.lineTo(wx + 13, winY + 22)
-        ctx.moveTo(wx, winY + 11)
-        ctx.lineTo(wx + 26, winY + 11)
         ctx.stroke()
+        // horn
+        ctx.fillStyle = '#090710'
+        ctx.beginPath()
+        ctx.moveTo(cx - cw * 0.32, ry + rowH * 0.14)
+        ctx.lineTo(cx + cw * 0.32, ry + rowH * 0.14)
+        ctx.lineTo(cx + cw * 0.2, ry + rowH * 0.26)
+        ctx.lineTo(cx - cw * 0.2, ry + rowH * 0.26)
+        ctx.closePath()
+        ctx.fill()
+        // woofers
+        const wy = ry + rowH * 0.62
+        const wr = Math.min(cw * 0.3, rowH * 0.26)
+        for (const side of [-1, 1]) {
+          const wx = cx + side * cw * 0.22
+          ctx.fillStyle = '#0a0810'
+          ctx.strokeStyle = '#4d4557'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(wx, wy, wr, 0, TAU)
+          ctx.fill()
+          ctx.stroke()
+          ctx.fillStyle = '#1e1a26'
+          ctx.beginPath()
+          ctx.arc(wx, wy, wr * 0.42, 0, TAU)
+          ctx.fill()
+        }
       }
     }
+    // pulsing amp lights down the sides
+    ctx.fillStyle = accent
+    ctx.shadowColor = accent
+    ctx.shadowBlur = 10
+    for (let ly = 14; ly < o.h - 8; ly += 26) {
+      const on = 0.35 + 0.65 * Math.abs(Math.sin(animTime * 6 + ly * 0.15 + o.y * 0.01))
+      ctx.globalAlpha = on
+      ctx.beginPath()
+      ctx.arc(6, ly, 3, 0, TAU)
+      ctx.arc(o.w - 6, ly, 3, 0, TAU)
+      ctx.fill()
+    }
+    ctx.globalAlpha = 1
+    ctx.shadowBlur = 0
+    // small stencil on the top cabinet
+    ctx.fillStyle = `rgba(255,255,255,${(0.5 + pulse * 0.4).toFixed(2)})`
+    ctx.font = 'bold 11px Impact, "Arial Black", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('LOUD', o.w / 2, 16)
   } else if (o.kind === 'car') {
     const color = CAR_TONES[o.tone % CAR_TONES.length]
     const vertical = o.h > o.w
@@ -2924,7 +2939,7 @@ function render() {
   for (const o of obstacles) {
     if (o.kind === 'barn') continue // drawn with its own art below
     if (o.x > right || o.x + o.w < left || o.y > bottom || o.y + o.h < top) continue
-    drawObstacle(ctx, o)
+    drawObstacle(ctx, o, animTime)
   }
   ctx.restore()
   if (barn.x < right + 40 && barn.x + barn.w > left - 40 && barn.y < bottom + 60 && barn.y + barn.h > top - 40) {
@@ -3181,6 +3196,9 @@ async function boot() {
       },
       get barn() {
         return barn
+      },
+      get obstacles() {
+        return obstacles
       },
       get joyT() {
         return barnJoyT
