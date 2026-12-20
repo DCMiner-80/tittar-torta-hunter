@@ -449,6 +449,128 @@ function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
   src.stop(t0 + dur + 0.03)
 }
 
+// ---------- heavy metal festival band: blast beat, cymbals, guitar ----------
+
+const METAL_BPM = 192
+const METAL_STEP = 60 / METAL_BPM / 4 // one 16th note
+let metalOn = false
+let metalStepIdx = 0
+let metalAcc = 0
+
+function metalKick(vol: number, delay = 0) {
+  tone(160, 44, 0.09, 'sine', vol, delay)
+  noiseBurst(0.02, vol * 0.45, delay, 2400, 0.7)
+}
+
+function metalSnare(vol: number, delay = 0) {
+  noiseBurst(0.085, vol, delay, 1900, 0.55)
+  tone(210, 130, 0.07, 'triangle', vol * 0.6, delay)
+}
+
+function metalHat(vol: number, dur: number, delay = 0) {
+  noiseBurst(dur, vol, delay, 8200, 0.8)
+}
+
+function metalCrash(vol: number, delay = 0) {
+  noiseBurst(0.9, vol, delay, 5200, 0.35)
+  noiseBurst(0.45, vol * 0.6, delay, 9000, 0.5)
+}
+
+// Distorted metal guitar power chord.
+function metalChord(freqs: number[], dur: number, vol: number, chug = false, delay = 0) {
+  if (!ac || muted) return
+  const t0 = ac.currentTime + delay
+  const mix = ac.createGain()
+  mix.gain.value = 0.3
+  for (const f of freqs) {
+    const o = ac.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(f, t0)
+    o.frequency.setValueAtTime(f, t0 + dur)
+    o.connect(mix)
+    o.start(t0)
+    o.stop(t0 + dur + 0.05)
+  }
+  const shaper = ac.createWaveShaper()
+  const curve = new Float32Array(1024)
+  for (let i = 0; i < 1024; i++) {
+    const x = i / 511.5 - 1
+    curve[i] = Math.tanh(x * 7)
+  }
+  shaper.curve = curve
+  const lp = ac.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.setValueAtTime(chug ? 850 : 2500, t0)
+  lp.Q.setValueAtTime(1.1, t0)
+  const hp = ac.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.setValueAtTime(115, t0)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.006)
+  g.gain.exponentialRampToValueAtTime(vol * 0.55, t0 + dur * 0.75)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  mix.connect(shaper)
+  shaper.connect(lp)
+  lp.connect(hp)
+  hp.connect(g)
+  g.connect(ac.destination)
+}
+
+type MetalNote = 'E' | 'F' | 'G' | 'A' | 'C' | 'D'
+const GTR_CHORDS: Record<MetalNote, number[]> = {
+  E: [82.41, 123.47, 164.81],
+  F: [87.31, 130.81, 174.61],
+  G: [98.0, 146.83, 196.0],
+  A: [110.0, 164.81, 220.0],
+  C: [65.41, 98.0, 130.81],
+  D: [73.42, 110.0, 146.83],
+}
+// Two-bar riff loop on 16th-note steps: [step, chord, length in steps, accent]
+const METAL_RIFF: [number, MetalNote, number, boolean][] = [
+  [0, 'E', 1, false], [1, 'E', 1, false], [2, 'E', 1, false], [3, 'E', 1, false],
+  [4, 'E', 2, true], [6, 'G', 2, true],
+  [8, 'E', 1, false], [9, 'E', 1, false], [10, 'E', 1, false], [11, 'E', 1, false],
+  [12, 'A', 2, true], [14, 'G', 2, true],
+  [16, 'E', 1, false], [17, 'E', 1, false], [18, 'E', 1, false], [19, 'E', 1, false],
+  [20, 'E', 2, true], [22, 'F', 2, true],
+  [24, 'G', 2, true], [26, 'A', 2, true], [28, 'C', 2, true], [30, 'D', 2, true],
+]
+const METAL_RIFF_BY_STEP = new Map<number, [MetalNote, number, boolean]>()
+for (const [step, chord, len, accent] of METAL_RIFF) METAL_RIFF_BY_STEP.set(step, [chord, len, accent])
+
+function metalTick() {
+  const s = metalStepIdx
+  // Blast beat: alternate kick and snare on every 16th note.
+  if (s % 2 === 0) metalKick(0.2)
+  else metalSnare(0.16)
+  // Ride cymbal on every 8th note, crash cymbal at the top of each bar.
+  if (s % 2 === 0) metalHat(s % 4 === 0 ? 0.055 : 0.04, 0.05)
+  if (s === 0 || s === 16) metalCrash(0.14)
+  // Guitar riff.
+  const n = METAL_RIFF_BY_STEP.get(s)
+  if (n) {
+    const dur = n[1] * METAL_STEP * (n[2] ? 0.92 : 0.62)
+    metalChord(GTR_CHORDS[n[0]], Math.max(0.07, dur), n[2] ? 0.16 : 0.1, !n[2])
+  }
+  metalStepIdx = (metalStepIdx + 1) % 32
+}
+
+function updateMetal(dt: number) {
+  if (!metalOn || phase !== 'playing' || introT > 0) return
+  if (!ac || muted) {
+    metalAcc = 0
+    return
+  }
+  metalAcc += dt
+  let guard = 0
+  while (metalAcc >= METAL_STEP && guard < 6) {
+    metalAcc -= METAL_STEP
+    metalTick()
+    guard++
+  }
+}
+
 const sfx = {
   shoot: () => tone(540, 170, 0.09, 'triangle', 0.11),
   collect: () => {
@@ -537,6 +659,9 @@ function resetWorld() {
   winIn = 0
   huntT = HUNT_LIMIT
   introT = 0
+  metalOn = false
+  metalStepIdx = 0
+  metalAcc = 0
   episodeT = 0
   alarmT = 0
   ecgTime = 0
@@ -943,6 +1068,7 @@ function update(dt: number) {
   if (phase !== 'playing') return
 
   if (barnCool > 0) barnCool -= dt
+  updateMetal(dt)
 
   // --- announcer intro: the world waits until the title finishes ---
   if (introT > 0) {
@@ -1204,6 +1330,7 @@ function update(dt: number) {
 
 function finishRun() {
   phase = 'won'
+  metalOn = false
   episodeT = 0
   app.classList.remove('quake')
   lastBonus = Math.max(0, 900 - Math.floor(elapsed) * 5)
@@ -1225,7 +1352,7 @@ function finishRun() {
 // ---------- drawing ----------
 
 function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number) {
-  ctx.fillStyle = '#243029'
+  ctx.fillStyle = '#29242b' // trampled festival field
   ctx.fillRect(left, top, right - left, bottom - top)
 
   // Grass tufts and pebbles, placed by cell hash so they never move.
@@ -1301,6 +1428,253 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
     ctx.beginPath()
     ctx.arc(bx, by, 6, 0, TAU)
     ctx.fill()
+  }
+}
+
+// ---------- heavy metal festival background ----------
+
+function drawMosher(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, seed: number) {
+  const bob = Math.sin(time * 5 + seed * 17) * 2
+  const scale = 0.85 + (seed % 0.3)
+  ctx.save()
+  ctx.translate(x, y + bob * 0.4)
+  ctx.scale(scale, scale)
+  // raised arms with the devil horns
+  ctx.strokeStyle = '#17121c'
+  ctx.lineWidth = 4
+  ctx.lineCap = 'round'
+  for (const side of [-1, 1]) {
+    const lift = 6 + Math.sin(time * 5 + seed * 11 + side) * 4
+    ctx.beginPath()
+    ctx.moveTo(side * 8, -4)
+    ctx.lineTo(side * 13, -19 - lift)
+    ctx.stroke()
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.moveTo(side * 13, -19 - lift)
+    ctx.lineTo(side * 15, -26 - lift)
+    ctx.moveTo(side * 13, -19 - lift)
+    ctx.lineTo(side * 9, -25 - lift)
+    ctx.stroke()
+    ctx.lineWidth = 4
+  }
+  // body and head
+  ctx.fillStyle = '#17121d'
+  ctx.beginPath()
+  ctx.ellipse(0, 4, 10, 13, 0, 0, TAU)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(0, -13, 7, 0, TAU)
+  ctx.fill()
+  // glowing wristband or glow stick on some fans
+  if (seed > 0.55) {
+    ctx.fillStyle = seed > 0.78 ? '#ff3b4e' : '#8dff5c'
+    ctx.beginPath()
+    ctx.arc(13, -22 - (6 + Math.sin(time * 5 + seed * 11 - 1) * 4), 2.2, 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function drawBannerPole(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.strokeStyle = '#3c3442'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.lineTo(0, -64)
+  ctx.stroke()
+  // hanging black banner with red trim
+  const sway = Math.sin(animTime * 1.6 + seed * 9) * 2
+  ctx.fillStyle = '#150d12'
+  ctx.strokeStyle = '#a8101d'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(-2, -62)
+  ctx.lineTo(24 + sway, -58)
+  ctx.lineTo(22 + sway, -26)
+  ctx.lineTo(10 + sway, -32)
+  ctx.lineTo(-2, -24)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  // tiny horned skull mark on the banner
+  ctx.fillStyle = '#ff2d3d'
+  ctx.beginPath()
+  ctx.arc(10 + sway * 0.5, -47, 4.5, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = '#ff2d3d'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(7 + sway * 0.5, -50)
+  ctx.lineTo(5 + sway * 0.5, -56)
+  ctx.moveTo(13 + sway * 0.5, -50)
+  ctx.lineTo(15 + sway * 0.5, -56)
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawSpeakerStack(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = '#0e0b11'
+  ctx.strokeStyle = '#443c4c'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.rect(-22, -18, 44, 36)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#090710'
+  ctx.strokeStyle = '#3a3140'
+  for (const cx of [-11, 11]) {
+    ctx.beginPath()
+    ctx.arc(cx, 0, 8, 0, TAU)
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(cx, 0, 3, 0, TAU)
+    ctx.fill()
+  }
+  // pulsing red amp lights
+  const pulse = 0.45 + Math.sin(time * 12) * 0.35
+  ctx.fillStyle = `rgba(255,45,61,${pulse.toFixed(2)})`
+  ctx.beginPath()
+  ctx.arc(-16, -14, 2.2, 0, TAU)
+  ctx.arc(16, -14, 2.2, 0, TAU)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawFestTent(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.beginPath()
+  ctx.ellipse(2, 4, 38, 9, 0, 0, TAU)
+  ctx.fill()
+  // striped black and blood red tent
+  const w = 64
+  const h = 44
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? '#160d12' : '#7a0d19'
+    ctx.beginPath()
+    ctx.moveTo(-w / 2 + (w * i) / 4, 0)
+    ctx.lineTo(-w / 2 + (w * (i + 1)) / 4, 0)
+    ctx.lineTo((w * (i - 1.5)) / 8 + 2, -h)
+    ctx.lineTo((w * (i - 0.5)) / 8 + 2, -h)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.strokeStyle = '#a8101d'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(-w / 2, 0)
+  ctx.lineTo(2, -h)
+  ctx.lineTo(w / 2, 0)
+  ctx.stroke()
+  // flag on top
+  ctx.fillStyle = '#ff2d3d'
+  ctx.beginPath()
+  ctx.moveTo(2, -h)
+  ctx.lineTo(18, -h - 4)
+  ctx.lineTo(2, -h - 10)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawTorch(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, seed: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.strokeStyle = '#3a2c22'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.lineTo(0, -34)
+  ctx.stroke()
+  const f = Math.sin(time * 9 + seed * 13) * 3
+  const glow = ctx.createRadialGradient(0, -40, 2, 0, -40, 46)
+  glow.addColorStop(0, 'rgba(255,150,50,0.32)')
+  glow.addColorStop(1, 'rgba(255,150,50,0)')
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  ctx.arc(0, -40, 46, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = '#ff8a2a'
+  ctx.beginPath()
+  ctx.moveTo(-6, -36)
+  ctx.quadraticCurveTo(-8 + f, -48, f * 0.6, -58)
+  ctx.quadraticCurveTo(8 + f, -48, 6, -36)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = '#ffe04d'
+  ctx.beginPath()
+  ctx.moveTo(-3, -36)
+  ctx.quadraticCurveTo(-2 + f * 0.6, -45, f * 0.4, -50)
+  ctx.quadraticCurveTo(4 + f * 0.6, -44, 3, -36)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
+// Draws the festival scene on the ground: mosh pit, crowd, banners, tents,
+// speaker stacks and torches. It is background art only; it never blocks.
+function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number, time: number) {
+  const px = WORLD_W / 2
+  const py = WORLD_H / 2
+  // Mosh pit at the main stage: dark floor with big painted lettering.
+  if (px + PLAZA_R > left && px - PLAZA_R < right && py + PLAZA_R > top && py - PLAZA_R < bottom) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(px, py, PLAZA_R - 16, 0, TAU)
+    ctx.clip()
+    ctx.fillStyle = 'rgba(20,10,16,0.35)'
+    ctx.fillRect(px - PLAZA_R, py - PLAZA_R, PLAZA_R * 2, PLAZA_R * 2)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = '900 32px "Arial Black", Impact, sans-serif'
+    ctx.fillStyle = 'rgba(168,16,29,0.65)'
+    ctx.fillText('HEAVY METAL FESTIVAL', px, py - PLAZA_R * 0.58)
+    ctx.font = '900 26px "Arial Black", Impact, sans-serif'
+    ctx.fillStyle = 'rgba(255,45,61,0.5)'
+    ctx.fillText('MOSH PIT', px, py + PLAZA_R * 0.62)
+    ctx.restore()
+    // crowd moshing around the pit ring
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * TAU
+      const r = PLAZA_R + 22
+      drawMosher(ctx, px + Math.cos(a) * r, py + Math.sin(a) * r, time, i * 0.137 + 0.2)
+    }
+  }
+  // Props spread over the rest of the barrio by cell hash.
+  const cell = 230
+  const gx0 = Math.floor(left / cell)
+  const gx1 = Math.floor(right / cell)
+  const gy0 = Math.floor(top / cell)
+  const gy1 = Math.floor(bottom / cell)
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const h = hash2(gx * 3 + 5, gy * 7 + 1)
+      const x = gx * cell + 34 + hash2(gx + 2, gy + 9) * (cell - 68)
+      const y = gy * cell + 34 + hash2(gx + 4, gy + 3) * (cell - 68)
+      if (Math.hypot(x - px, y - py) < PLAZA_R + 70) continue
+      if (ROAD_RECTS.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h)) continue
+      if (h < 0.16) {
+        // a small group of fans throwing the horns
+        for (let i = 0; i < 4; i++) {
+          drawMosher(ctx, x + (i - 1.5) * 24 + (hash2(gx + i, gy + 2) - 0.5) * 10, y + (i % 2) * 16, time, h + i * 0.11)
+        }
+      } else if (h < 0.27) {
+        drawBannerPole(ctx, x, y, h)
+      } else if (h < 0.37) {
+        drawSpeakerStack(ctx, x, y, time)
+      } else if (h < 0.47) {
+        drawFestTent(ctx, x, y, h)
+      } else if (h < 0.55) {
+        drawTorch(ctx, x, y, time, h)
+      }
+    }
   }
 }
 
@@ -2112,6 +2486,7 @@ function renderTitle() {
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
         <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
+        <div><b class="warn">Metal fest:</b> the barrio is one big heavy metal festival, with blast beats, cymbals and guitar riffs while you hunt. <kbd>M</kbd> mutes everything.</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
         <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
         <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${BARN_HUNT_LIMIT} seconds instead of ${HUNT_LIMIT}.</div>
@@ -2386,6 +2761,7 @@ function touchBarn() {
 
 function startRun() {
   resetWorld()
+  metalOn = true
   introT = INTRO_TIME
   phase = 'playing'
   overlayEl.classList.remove('on')
@@ -2521,6 +2897,7 @@ function render() {
   const bottom = cam.y + halfH
 
   drawGround(ctx, left, top, right, bottom)
+  drawFestival(ctx, left, top, right, bottom, animTime)
   drawItems(ctx, animTime)
   drawTortas(ctx, animTime)
   ctx.save()

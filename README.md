@@ -109,6 +109,20 @@ Safari). No install is needed.
   will not stroke out for 30 seconds instead of the normal 14. The barn can
   trigger again after 5 seconds.
 
+## Heavy metal festival
+
+- **Background:** the barrio is one big heavy metal festival. The central plaza
+  is a mosh pit painted with "HEAVY METAL FESTIVAL" and "MOSH PIT", with fans
+  throwing the devil horns around it. Across the map there are groups of fans,
+  black and red banner poles, pulsing speaker stacks, black and red striped
+  tents, and flickering torches. All of it is background art and never blocks
+  movement.
+- **Music:** during the hunt a synthesised metal band plays (`metalTick`,
+  `updateMetal`, `METAL_BPM = 192`): a drum blast beat (kick and snare
+  alternating on every 16th note), hi-hat on every 8th note, a crash cymbal at
+  the top of each bar, and a distorted two-bar guitar power-chord riff. It
+  starts after the intro, stops on the win screen, and `M` mutes it.
+
 ## Voices and sounds
 
 - Speech bubbles are read out loud by the browser's built-in speech system.
