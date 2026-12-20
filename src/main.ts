@@ -1701,13 +1701,21 @@ function speakIntro() {
     const u = new SpeechSynthesisUtterance(INTRO_LINE)
     introUtterance = u
     u.lang = 'en-US'
-    u.rate = 0.9
-    u.pitch = 0.45 // deep announcer voice
+    u.rate = 0.85
+    u.pitch = 0.3 // deep announcer voice (original intro sound)
     u.volume = 1
-    const pick = pickVoice('announcer')
-    if (pick) {
-      u.voice = pick
-      u.lang = pick.lang
+    // Original pick: a deep male English voice when the system has one.
+    const voices = synth.getVoices()
+    if (voices.length) {
+      const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+      const wanted = ['guy', 'david', 'alex', 'daniel', 'fred', 'albert', 'christopher', 'eric', 'roger', 'steffan', 'google uk english male', 'male']
+      let pick: SpeechSynthesisVoice | undefined
+      for (const key of wanted) {
+        pick = en.find((v) => v.name.toLowerCase().includes(key))
+        if (pick) break
+      }
+      if (!pick) pick = en[0] || voices[0]
+      if (pick) u.voice = pick
     }
     synth.speak(u)
   } catch {
