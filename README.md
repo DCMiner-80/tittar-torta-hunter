@@ -1,7 +1,7 @@
 # TIT-TAR the TORTAS HUNTER
 
 A top-down 2D taco shooter for the browser. TIT-TAR, shown as his full-body
-photo, hunts five TORTAS who hide in a dark barrio. He collects Flamin' Hot
+photo, hunts five TORTAS who hide at a dark heavy metal concert festival. He collects Flamin' Hot
 Cheetos and Micheladas, shoots tacos, dodges the moving bacon slices, and
 catches all five Tortas to win.
 
@@ -75,7 +75,7 @@ Safari). No install is needed.
   game waits until the intro ends. Pressing `M` silences it.
 - **Snacks:** 12 Cheetos bags and 12 Micheladas are scattered around the map
   and glow in the dark. Touch one or hit it with a taco to collect it (+50).
-- **Tortas:** the five Tortas wander the barrio and stay hidden until TIT-TAR
+- **Tortas:** the five Tortas wander the festival and stay hidden until TIT-TAR
   gets close. Once seen, a portrait marker at the screen edge points to them
   with the distance. Each Torta shows the snacks she wants above her head
   (bright if TIT-TAR has it, dim if he still needs it). Without both snacks
@@ -90,7 +90,7 @@ Safari). No install is needed.
   STROKING OUT!!!" covers the screen, and he cannot throw tacos and moves
   slower until it ends. The timer then resets.
 - **Moving bacon:** 10 cooked bacon slices (the bacon photo) drift and bounce
-  around the barrio. They are obstacles: if TIT-TAR touches one, he strokes
+  around the festival. They are obstacles: if TIT-TAR touches one, he strokes
   out at once for the full 5 seconds. The slice bounces away and he gets a
   short grace period.
 - **Shoot the bacon:** a taco that hits a bacon slice destroys it (+ the
@@ -114,7 +114,12 @@ Safari). No install is needed.
 
 ## Heavy metal festival
 
-- **Background:** the barrio is one big heavy metal festival. The central plaza
+- **Speaker towers:** 12 concert speaker towers stand where houses used to be.
+  Each tower is a steel truss frame filled with stacked cabinets (horn and two
+  woofers each), a row of hanging line-array speakers on top, and pulsing
+  coloured amp lights down the sides. Like cars and trees, they block tacos
+  and movement (`drawObstacle`, `kind: 'tower'`).
+- **Background:** the whole map is one big heavy metal festival. The central plaza
   is a mosh pit painted with "HEAVY METAL FESTIVAL" and "MOSH PIT", with fans
   throwing the devil horns around it. Across the map there are groups of fans,
   black and red banner poles, pulsing speaker stacks, black and red striped

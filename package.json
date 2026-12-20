@@ -1,8 +1,8 @@
 {
   "name": "tittar-tortas-hunter",
   "private": true,
-  "version": "1.0.0",
-  "description": "TIT-TAR the TORTAS HUNTER: a top-down 2D taco shooter for the browser. Hunt five Tortas in the barrio, grab Flamin' Hot Cheetos and Micheladas, dodge the moving bacon, and catch all five to win.",
+  "version": "1.1.0",
+  "description": "TIT-TAR the TORTAS HUNTER: a top-down 2D taco shooter for the browser. Hunt five Tortas in the heavy metal concert festival, grab Flamin' Hot Cheetos and Micheladas, dodge the moving bacon, and catch all five to win.",
   "type": "module",
   "scripts": {
     "dev": "vite",
