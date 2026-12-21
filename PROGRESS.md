@@ -32,6 +32,7 @@ Latest release: https://github.com/DCMiner-80/tittar-tortas-hunter/releases/tag/
 - `src/main.ts` — all game code (about 3,550 lines): rendering, input, audio, metal band, chiptune, voices.
 - `public/audio/voice/` — recorded speech clips (94 files).
 - `scripts/record-voices.py` — script that re-records the voices with Chrome on Windows 11.
+- `scripts/friend-stay.ps1`, `scripts/friend-stop.ps1` — keep the share tunnel running in the background after Freebuff closes (`bun run friend:stay`, `bun run friend:stop`, Windows only).
 - `README.md` — how to run, play, and share the game.
 
 ## Release history

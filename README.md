@@ -54,6 +54,24 @@ The link is public while the window stays open and stops working when you
 press Ctrl+C. Each run gives a new link. On a Mac, install the client first
 with `brew install cloudflared`.
 
+### Keep the tunnel running after you close the app (Windows)
+
+```sh
+bun run friend:stay
+```
+
+Starts the same server and tunnel as a hidden background process. It keeps
+running after Freebuff, the terminal or your editor closes, until you run:
+
+```sh
+bun run friend:stop
+```
+
+The link is printed when it starts and is saved in `.tools/friend.log`. Each
+start gives a new link. It stops if the computer restarts or the internet drops
+for a long time. Running `bun run friend:stay` again while it is up just shows
+the current link.
+
 ## Controls
 
 - Move: `W` `A` `S` `D` or the arrow keys.

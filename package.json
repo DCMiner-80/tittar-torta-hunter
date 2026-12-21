@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "share": "node scripts/share.mjs",
     "friend": "node scripts/friend.mjs",
+    "friend:stay": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/friend-stay.ps1",
+    "friend:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/friend-stop.ps1",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
