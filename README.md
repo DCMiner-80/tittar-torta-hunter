@@ -9,8 +9,14 @@ catches all seven Tortas to win.
 Created by Developer: Doug Cimini (a.k.a. ~Z3r0~Divisi0n~3rr0r~).
 
 Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries and no
-backend. The game runs fully in the browser and saves the best score in
-`localStorage` (key `tittar-best`).
+backend. The game runs fully in the browser and saves the best score and best
+time in `localStorage` (keys `tittar-best` and `tittar-best-time`).
+
+Pick **Relaxed**, **Normal** or **Hard** on the title screen, or turn on
+**Daily Hunt** for the same map every player gets that day. On a phone you can
+add the game to the home screen, play offline after the first visit, and a
+hint asks you to turn the phone sideways while you play. The shared link shows
+a preview card with the game art.
 
 ## Run it
 
@@ -110,8 +116,10 @@ friend:stay` again while it is up just shows the current link.
 - Mute: `M`.
 - Full screen: the hunt starts in full screen. Press `F` or the ⛶ button to
   switch it on or off. `Esc` leaves full screen.
-- Phone: drag anywhere to move. TIT-TAR aims and shoots automatically at the
-  nearest snack, or at a Torta once he carries both snacks.
+- Phone: turn the phone sideways for the full view. Drag anywhere to move;
+  TIT-TAR aims and shoots automatically at the nearest snack, or at a Torta
+  once he carries both snacks. A banner reminds you to turn the phone sideways
+  while you play in portrait.
 
 It runs in any modern browser on Windows or Mac (Chrome, Edge, Firefox,
 Safari). No install is needed.
@@ -124,13 +132,44 @@ Safari). No install is needed.
   game waits until the intro ends. Pressing `M` silences it.
 - **Snacks:** 12 Cheetos bags and 12 Micheladas are scattered around the map
   and glow in the dark. Touch one or hit it with a taco to collect it (+50).
+- **Modes:** on the title screen choose **Relaxed**, **Normal** (default) or
+  **Hard** (`DIFFICULTY` in `src/main.ts`). The choice is saved in
+  `localStorage` (key `tittar-diff`):
+
+  | Mode | Snack timer | Stroke | King Torta attack | King Torta reach | Bacon slices | Torta speed | Barn timer |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Relaxed | 20 s | 4 s | 7 s | 112 px | 6 | 0.85x | 40 s |
+  | Normal | 14 s | 5 s | 10 s | 132 px | 10 | 1.0x | 30 s |
+  | Hard | 10 s | 5 s | 12 s | 150 px | 14 | 1.15x | 24 s |
+
+- **Daily Hunt:** the DAILY HUNT button on the title screen starts the same
+  map for every player on that day. The layout comes from the local date
+  (`todayKey`, `dailySeed`), not from a server. The win card shows the date.
 - **Tortas:** the seven Tortas (five classic Tortas, the KING TORTA and the
   TORTA POUNDER) wander the festival and stay hidden until TIT-TAR gets close.
-  Once seen, a portrait marker at the screen edge points to them
-  with the distance. Each Torta shows the snacks she wants above her head
-  (bright if TIT-TAR has it, dim if he still needs it). Without both snacks
-  she runs from him. She also teases him with flirty lines in a speech bubble
-  (`TAUNTS` in `src/main.ts`).
+  Each classic Torta has her own name and color: ROSITA (pink), VERÓNICA
+  (green), DORITA (orange), VIOLETA (violet) and CELESTE (cyan). Her color
+  shows on her frame, glow, bow, name tag and edge marker. Once seen, a
+  portrait marker at the screen edge points to her with the distance. Each
+  Torta shows the snacks she wants above her head (bright if TIT-TAR has it,
+  dim if he still needs it). Without both snacks she runs from him. She also
+  teases him with flirty lines in a speech bubble (`TAUNTS` in `src/main.ts`).
+- **Smarter Tortas:** a Torta steps to the side when a taco flies at her (she
+  dodges, so aim well or shoot from close range). She picks wander targets with
+  a clear path, avoids walking into walls and stays away from the barns. When
+  she flees and the way back is blocked, she slides to one side instead of
+  running into a wall.
+- **Special moves:** each classic Torta (ROSITA, VERÓNICA, DORITA, VIOLETA and
+  CELESTE) throws a chancla (sandal) at TIT-TAR when he gets close (within
+  430 px, every 4.2 to 6.6 seconds). A chancla slows TIT-TAR for 2.2 seconds
+  and blocks his tacos for the first part of it: the screen shows "¡AY, LA
+  CHANCLA!" and the Torta shouts "¡TOMA CHANCLA!". You can dodge it, and the
+  barn safe space blocks it. The TORTA POUNDER's special move is a charge: when
+  TIT-TAR is within 380 px she rushes at him for 0.7 seconds after a "¡CHARGE!"
+  warning. If she hits him, TIT-TAR gets pounded for 3 seconds: screen shake,
+  the heart monitor jumps to 205 BPM, and "TIT-TAR GOT POUNDED!!!" covers the
+  screen. The KING TORTA keeps her massive heart attack. All three moves stop
+  during a stroke, while TIT-TAR celebrates in a barn, and on the win screen.
 - **Catch a Torta:** hit her with a taco while carrying both snacks (+500).
   Catch all seven to win. Faster hunts give a bigger time bonus. Speaker towers, cars
   and trees block tacos.
@@ -149,11 +188,18 @@ Safari). No install is needed.
   Stopped To See This, You Are A Torta Pounder". She hunts, flees and is caught
   like the other Tortas: bring both snacks and hit her with a taco.
 - **Hunt timer:** TIT-TAR must collect a snack or catch a Torta at least every
-  14 seconds. If the timer hits zero he strokes out for 5 seconds: the screen
-  shakes, the heart monitor spikes to 240 BPM with an alarm, "TIT-TAR is
-  STROKING OUT!!!" covers the screen, and he cannot throw tacos and moves
-  slower until it ends. The timer then resets.
-- **Moving bacon:** 10 cooked bacon slices (the bacon photo) drift and bounce
+  14 seconds on Normal (20 on Relaxed, 10 on Hard). If the timer hits zero he
+  strokes out: the screen shakes, the heart monitor spikes to 240 BPM with an
+  alarm, "TIT-TAR is STROKING OUT!!!" covers the screen, and he cannot throw
+  tacos and moves slower until it ends. The timer then resets.
+- **Low-timer warning:** during the last 5 seconds before a stroke, a heartbeat
+  beeps, the heart monitor flashes red and shows "♥ 150 BPM" with "EAT!", and
+  "TIT-TAR IS GETTING HUNGRY!" flashes above the monitor. TIT-TAR also says
+  "I Need A Snack, Fast!" once per warning.
+- **Stroke count:** every stroke, heart attack, bacon touch and pound adds 1
+  to the run's stroke count. The win card shows it, and a run with 0 strokes
+  gets the ★ NO STROKE RUN! ★ badge.
+- **Moving bacon:** 10 cooked bacon slices on Normal (6 on Relaxed, 14 on Hard; the bacon photo) drift and bounce
   around the festival. They are obstacles: if TIT-TAR touches one, he strokes
   out at once for the full 5 seconds. The slice bounces away and he gets a
   short grace period.
@@ -177,9 +223,9 @@ Safari). No install is needed.
   TIT-TAR's sounds are heard: the hunt band (`metalBus`), the other voices
   (`cancelSpeech`, `queueVoiceClip`) and all other sounds (`worldBus`,
   `setBarnSolo`) are blocked, and they come back when the spin and his line
-  end. His snack timer jumps to 30 seconds (`BARN_HUNT_LIMIT`), so he will not
-  stroke out for 30 seconds instead of the normal 14. The same barn can
-  trigger again after 5 seconds.
+  end. His snack timer jumps to the barn timer: 30 seconds on Normal, 40 on
+  Relaxed and 24 on Hard (`barnLimit`). The same barn can trigger again after
+  5 seconds.
 
 ## Heavy metal festival
 
@@ -202,7 +248,25 @@ Safari). No install is needed.
   the top of each bar, and a distorted two-bar guitar power-chord riff. It
   starts after the intro, stops on the win screen, and `M` mutes it. The band
   plays at medium volume (`METAL_GAIN = 0.14`, twice the first value of 0.07), still
-  under the game sound effects.
+  under the game sound effects. While a Torta, the King Torta or TIT-TAR
+  speaks, the band drops to about a third of its volume (`METAL_DUCK = 0.34`)
+  and comes back when the line ends (`setMusicTarget`). During the barn safe
+  space it goes fully silent.
+- **Torta voice fade:** a Torta's voice fades quieter as she gets farther from
+  TIT-TAR (`voiceDistanceGain`, about full volume up close and 0.28 at the far
+  end of the screen). TIT-TAR's own lines always play at full volume.
+- **Win card:** the win screen shows every caught Torta in her own color, the
+  score, the run time with a NEW BEST! mark if it is a new best time, the time
+  bonus, best score, best time, stroke count, mode and Daily Hunt date, the
+  NO STROKE RUN! badge for a clean run, and three buttons: HUNT AGAIN,
+  SHARE MY SCORE and TITLE. Share uses the phone share sheet when the browser
+  has one, otherwise it copies the result text to the clipboard, and if that
+  is blocked it shows the text in a box to copy by hand.
+- **Phone install and offline play:** `public/manifest.webmanifest` and the
+  icons in `public/icons/` let a phone add the game to the home screen (full
+  screen, landscape). `public/sw.js` caches the game shell and build files, so
+  after the first visit it opens without the internet. The title screen asks
+  phone players to turn the phone sideways (`#rotate-hint`).
 - **Title screen music:** while the title card is up, a looping NES-style
   chiptune tune plays (`chipTick`, `updateChip`, `CHIP_BPM = 168`, eight bars).
   It has the Mega Man 2 sound: a 25% pulse-wave lead melody, a 12.5% pulse
@@ -229,6 +293,15 @@ Safari). No install is needed.
   same on Chrome, Edge, Firefox and Safari. Speech pauses while he strokes out
   and when muted (`M`). The King Torta's line still plays during her heart
   attack.
+- TIT-TAR has four extra lines for key moments: `tit-low` ("I Need A Snack,
+  Fast!"), `tit-catch` ("¡Torta Atrapada! ¡Sí!"), `tit-stroke` ("¡Ay, Mi
+  Corazón!") and `tit-win` ("¡Tortas Cazadas! I Am The Greatest!"). They play
+  even while the other chatter is paused. **These four clips still need to be
+  recorded** (the script and lines are ready; Google's voices did not load in
+  Chrome when the other clips were made), so right now they use the browser's
+  built-in voice with the same pitch and rate. Run
+  `python scripts/record-voices.py --only tit-low,tit-catch,tit-stroke,tit-win`
+  when Google voices are available, then rebuild.
 - If a voice file is missing, the game falls back to the browser's built-in
   speech system: the Tortas use a female Spanish voice when the computer has
   one and a female English voice otherwise, and TIT-TAR and the announcer use
@@ -238,7 +311,9 @@ Safari). No install is needed.
 - `scripts/record-voices.py` re-records the voice files on Windows with Google
   Chrome (needs Python 3 with `numpy`, `pyaudiowpatch` and `lameenc`). Run it
   when a voice line, pitch or rate changes, then commit the new files in
-  `public/audio/voice/`.
+  `public/audio/voice/`. Use `--only id1,id2` to re-record just a few clips,
+  for example `python scripts/record-voices.py --only tit-win`. The script
+  waits for Chrome's Google voices to load before it speaks.
 - All other sound effects are synthesised with the Web Audio API
   (`tone`, `growl`, `noiseBurst` and `sfx` in `src/main.ts`).
 - The excited pig oinks and burps use real recordings in `public/audio/`. If
@@ -264,7 +339,12 @@ Sound credits (both CC0 / public domain, from Freesound):
   removed so they sit cleanly on the dark map).
 - `public/audio/`: the pig oink and burp recordings. `public/audio/voice/`
   holds the recorded character speech (mp3, one file per line).
-- `index.html`: title, description, theme color and favicon.
+- `public/manifest.webmanifest`, `public/sw.js`, `public/icons/`: phone
+  install (name, icons 180/192/512, full screen, landscape) and the service
+  worker for offline play.
+- `public/images/og-tittar.jpg`: the 1200x630 link-preview card (Open Graph and
+  Twitter).
+- `index.html`: title, description, link-preview tags, manifest and icons.
 - `scripts/share.mjs`, `scripts/friend.mjs`: local network share and Cloudflare
   tunnel. `scripts/tunnel-setup.mjs` and `scripts/named-tunnel.json`: one-time
   setup for the fixed named-tunnel link. `scripts/record-voices.py`: records the
@@ -275,8 +355,39 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.3.1. The plaza lettering "HEAVY METAL FESTIVAL" now
-follows the top curve of the mosh pit, so all of it fits inside the circle and
-can be read, and "MOSH PIT" is brighter. This release also has v1.3.0: THE
-CL@W OF DE@TH B@RN barn in each of the 4 quadrants of the map, and the
-safe-space sound block where only TIT-TAR's sounds are heard.
+Latest release: v1.4.0.
+
+### What is new in v1.4.0
+
+- **Difficulty and Daily Hunt:** pick Relaxed, Normal or Hard on the title
+  screen, or turn on Daily Hunt to play the same map as every other player that
+  day.
+- **Special moves:** classic Tortas throw a chancla (sandal) that slows TIT-TAR.
+  The TORTA POUNDER charges at TIT-TAR and pounds him on a hit.
+- **Smarter Tortas:** they dodge incoming tacos, pick clear paths, avoid walls
+  and barns, and slide sideways when their way back is blocked.
+- **Five classic Tortas with their own colors and names:** ROSITA (pink),
+  VERÓNICA (green), DORITA (orange), VIOLETA (violet) and CELESTE (cyan).
+- **Low-timer warning:** in the last 5 seconds before a stroke the heartbeat
+  beeps, the monitor flashes, "TIT-TAR IS GETTING HUNGRY!" shows and TIT-TAR
+  says "I Need A Snack, Fast!".
+- **New TIT-TAR lines:** `tit-low` "I Need A Snack, Fast!", `tit-catch` "¡Torta
+  Atrapada! ¡Sí!", `tit-stroke` "¡Ay, Mi Corazón!" and `tit-win` "¡Tortas
+  Cazadas! I Am The Greatest!". These 4 lines currently use the browser voice
+  fallback until their clips are recorded.
+- **New win screen:** caught Tortas in their colors, score, time with NEW BEST!,
+  time bonus, best score, best time, stroke count, mode and Daily Hunt date,
+  the NO STROKE RUN! badge, and HUNT AGAIN / SHARE MY SCORE / TITLE buttons.
+- **Sound:** the metal band drops in volume while anyone speaks, and Torta
+  voices fade with distance from TIT-TAR.
+- **Phone and sharing:** add the game to a phone home screen, play offline after
+  the first visit, turn the phone sideways hint, and a link preview card with
+  the game art.
+
+### Earlier releases
+
+- **v1.3.1:** the plaza lettering "HEAVY METAL FESTIVAL" follows the top curve
+  of the mosh pit, so all of it fits inside the circle and can be read, and
+  "MOSH PIT" is brighter.
+- **v1.3.0:** THE CL@W OF DE@TH B@RN barn in each of the 4 quadrants of the map,
+  and the safe-space sound block where only TIT-TAR's sounds are heard.

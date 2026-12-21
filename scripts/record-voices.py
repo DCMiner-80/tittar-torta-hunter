@@ -12,6 +12,10 @@ Run this script again when a voice line, pitch or rate changes:
     pip install numpy pyaudiowpatch lameenc
     python scripts/record-voices.py
 
+To re-record only some clips, list their ids:
+
+    python scripts/record-voices.py --only tit-low,tit-win
+
 It needs Windows and Google Chrome. Set the default output device volume to
 100% and keep the computer quiet (no music, no other game tab) while it runs,
 because it records everything the speakers play. The script starts Chrome
@@ -89,6 +93,13 @@ POUNDER_MATING_CALLS = [
     '¡Burp! ¡Oye, Torta Pounder! ¡Ese tocino me pone loca!',
     '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
 ]
+# TIT-TAR's own extra lines (pitch, rate), recorded with the UK male voice.
+TITAR_LINES = {
+    'tit-low': ('I Need A Snack, Fast!', 0.64, 1.05),
+    'tit-catch': ('¡Torta Atrapada! ¡Sí!', 0.64, 1.05),
+    'tit-stroke': ('¡Ay, Mi Corazón!', 0.58, 0.95),
+    'tit-win': ('¡Tortas Cazadas! I Am The Greatest!', 0.62, 1.0),
+}
 TORTA_VOICES = [(1.28, 1.04), (1.08, 0.96), (1.42, 1.08), (0.95, 0.92), (1.18, 1.0)]
 
 
@@ -104,6 +115,8 @@ def build_sessions():
         clip('tit-michelada', VOICE_MALE, '¡Michelada! ¡Órale!', 0.6, 1.0),
         clip('tit-safe', VOICE_MALE, BARN_LINE, 0.7, 0.95),
     ]
+    for cid, (text, pitch, rate) in TITAR_LINES.items():
+        sessions['main'].append(clip(cid, VOICE_MALE, text, pitch, rate))
     for i, (pitch, rate) in enumerate(TORTA_VOICES):
         n = i + 1
         cs = [clip(f'torta{n}-taunt-{j}', VOICE_FEMALE, t, pitch, rate) for j, t in enumerate(TAUNTS)]
@@ -156,11 +169,15 @@ function next() {
   post('start', c.id + ' voice=' + (v ? v.name : 'none') + ' pitch=' + c.pitch + ' rate=' + c.rate);
   try { speechSynthesis.speak(u); } catch (e) { go('throw'); }
 }
-const wait = () => {
-  if (allVoices().length) { post('log', 'voices=' + JSON.stringify(allVoices().map(v => v.name))); setTimeout(next, 300); }
-  else setTimeout(wait, 100);
+// Google voices can load a few seconds after Chrome starts; wait for the ones we need.
+const wait = (tries) => {
+  const names = allVoices().map(v => v.name);
+  const want = Array.from(new Set(CLIPS.map(c => c.voice)));
+  const missing = want.filter(n => !names.some(x => x === n || x.toLowerCase().indexOf(n.toLowerCase()) >= 0));
+  if (!missing.length || tries > 200) { post('log', 'voices=' + JSON.stringify(names)); setTimeout(next, 300); }
+  else setTimeout(() => wait(tries + 1), 150);
 };
-wait();
+wait(0);
 </script></body>"""
         % PORT
     )
@@ -276,6 +293,8 @@ def run_session(chrome, tmp, pa, name, clips, server_ready):
         proc.kill()
     log = open(log_path, encoding='utf-8').read() if os.path.exists(log_path) else ''
     for line in log.splitlines():
+        if line.startswith('/log') and 'voices=' in line:
+            print(f'[{name}] {line[:600]}')
         if line.startswith('/start') and 'voice=none' in line:
             print('WARNING, Chrome has no voice', VOICE_MALE, '/', VOICE_FEMALE, '-', line)
     data = np.concatenate(chunks, axis=0) if chunks else np.zeros((0, 2), dtype=np.float32)
@@ -312,6 +331,15 @@ def run_session(chrome, tmp, pa, name, clips, server_ready):
     return True
 
 
+def parse_only(argv):
+    if '--only' not in argv:
+        return None
+    i = argv.index('--only')
+    if i + 1 >= len(argv):
+        sys.exit('--only needs clip ids, for example --only tit-low,tit-win')
+    return [x for x in argv[i + 1].split(',') if x]
+
+
 def main():
     chrome = next((p for p in CHROME_CANDIDATES if os.path.exists(p)), None)
     if not chrome:
@@ -319,11 +347,18 @@ def main():
     if not sys.platform.startswith('win'):
         sys.exit('This script needs Windows (it records the WASAPI loopback output)')
     os.makedirs(OUT_DIR, exist_ok=True)
+    only = parse_only(sys.argv[1:])
+    sessions = build_sessions()
+    if only:
+        all_clips = {c['id']: c for cs in sessions.values() for c in cs}
+        missing = [cid for cid in only if cid not in all_clips]
+        if missing:
+            sys.exit('Unknown clip ids: ' + ', '.join(missing))
+        sessions = {'selected': [all_clips[cid] for cid in only]}
     tmp = tempfile.mkdtemp(prefix='tittar-voices-')
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     pa = pyaudio.PyAudio()
-    sessions = build_sessions()
     ok = True
     try:
         for name, clips in sessions.items():

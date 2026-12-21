@@ -448,32 +448,207 @@ kbd {
   border-color: #ffffff;
 }
 
+/* ---------- Mode buttons (difficulty + Daily Hunt) ---------- */
+
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 14px auto 0;
+}
+
+.mode-group {
+  display: flex;
+  gap: 3px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 2px solid rgba(255, 200, 120, 0.28);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.mode-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: #f0d6c0;
+  font: bold 11px 'Trebuchet MS', sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border-radius: 999px;
+}
+
+.mode-btn:hover {
+  color: #fff;
+}
+
+.mode-btn.on {
+  background: linear-gradient(180deg, #ffe06b, #ff9f2e);
+  color: #2a1206;
+  font-weight: 900;
+}
+
+.mode-btn.daily {
+  border: 2px solid rgba(255, 200, 120, 0.28);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.mode-btn.daily.on {
+  border-color: #ffd34d;
+  background: linear-gradient(180deg, #6ed0ff, #2f8fe0);
+  color: #06203a;
+}
+
 /* ---------- Win card ---------- */
 
 .win-faces {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: flex-end;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.win-pick {
+  width: 58px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  margin-top: 6px;
+  gap: 3px;
 }
 
-.win-torta {
-  width: 88px;
-  height: 160px;
+.win-pick img {
+  width: 54px;
+  height: 70px;
   object-fit: cover;
-  border-radius: 16px;
-  border: 3px solid #ff8cc6;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  object-position: 50% 16%;
+  border-radius: 12px;
+  border: 3px solid var(--c, #ff8cc6);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
+  display: block;
 }
 
-.win-tit {
-  width: 82px;
-  height: 107px;
-  object-fit: cover;
-  border-radius: 16px;
-  border: 4px solid #ffd34d;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+.win-pick.tit {
+  width: 68px;
+}
+
+.win-pick.tit img {
+  width: 64px;
+  height: 84px;
+  border-color: #ffd34d;
+  object-position: 50% 25%;
+}
+
+.win-pick span {
+  font-size: 8px;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  color: #ffe3f1;
+  text-align: center;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.flawless {
+  margin: 12px 0 0;
+  font: 900 italic 16px 'Arial Black', Impact, sans-serif;
+  letter-spacing: 1px;
+  color: #ffd34d;
+  text-shadow: 0 2px 0 #7a3d08;
+}
+
+.win-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.win-btns .btn {
+  margin-top: 0;
+}
+
+.btn-alt {
+  background: linear-gradient(180deg, #6f4d86, #3f2a52);
+  color: #ffe9a8;
+  box-shadow: 0 5px 0 #241531, 0 10px 22px rgba(0, 0, 0, 0.35);
+  font-size: 15px;
+  padding: 13px 22px 12px;
+}
+
+.btn-alt:hover {
+  box-shadow: 0 7px 0 #241531, 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+.btn-alt:active {
+  box-shadow: 0 2px 0 #241531;
+}
+
+.copy-box {
+  user-select: text;
+  -webkit-user-select: text;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 200, 120, 0.3);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 10px auto 0;
+  max-width: 560px;
+  font-size: 12px;
+  color: #ffe9c4;
+  word-break: break-word;
+}
+
+.rows b i {
+  display: block;
+  font-style: normal;
+  font-size: 9px;
+  color: #6dff9a;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+.rows b.mode-val {
+  font-size: 13px;
+  margin-top: 5px;
+  letter-spacing: 0.5px;
+  color: #ffd34d;
+}
+
+#rotate-hint {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(18, 10, 24, 0.9);
+  border: 2px solid #ffd34d;
+  color: #ffe9a8;
+  font: bold 11px 'Trebuchet MS', sans-serif;
+  letter-spacing: 1px;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 760px) {
+  #app.playing #rotate-hint {
+    display: block;
+    animation: hintPulse 1.6s infinite;
+  }
+}
+
+@keyframes hintPulse {
+  50% {
+    opacity: 0.55;
+  }
 }
 
 .rows {
@@ -507,75 +682,85 @@ kbd {
 @media (max-height: 960px) and (min-width: 700px) {
   .card {
     width: min(780px, 100%);
-    padding: 14px 24px;
+    padding: 10px 24px;
   }
 
   .card h1 {
-    margin: 8px 0 4px;
+    margin: 5px 0 3px;
   }
 
   .card h1 span {
-    font-size: clamp(36px, 6vw, 56px);
+    font-size: clamp(32px, 5vw, 46px);
   }
 
   .card h1 small {
-    font-size: 16px;
-    margin-top: 4px;
+    font-size: 14px;
+    margin-top: 3px;
   }
 
   .hero {
-    gap: 10px;
+    gap: 8px;
   }
 
   .pick.big {
-    width: 98px;
-    height: 130px;
+    width: 84px;
+    height: 108px;
   }
 
   .pick.sm {
-    width: 66px;
-    height: 66px;
+    width: 54px;
+    height: 54px;
   }
 
   .lede {
-    margin-top: 6px;
-    font-size: 14px;
-    line-height: 1.35;
+    margin-top: 5px;
+    font-size: 12.5px;
+    line-height: 1.32;
   }
 
   .how {
     grid-template-columns: 1fr 1fr;
-    gap: 5px 16px;
+    gap: 4px 14px;
     max-width: 720px;
-    margin-top: 10px;
-    font-size: 11.5px;
-    line-height: 1.32;
+    margin-top: 8px;
+    font-size: 10.5px;
+    line-height: 1.28;
     text-align: left;
   }
 
   .btn {
-    margin-top: 12px;
-    padding: 12px 30px 11px;
-    font-size: 18px;
+    margin-top: 8px;
+    padding: 9px 28px 8px;
+    font-size: 17px;
   }
 
   .best {
-    margin-top: 8px;
+    margin-top: 6px;
+    font-size: 12px;
   }
 
   .credit {
-    margin-top: 8px;
-    padding-top: 7px;
-    font-size: 12px;
+    margin-top: 5px;
+    padding-top: 4px;
+    font-size: 11px;
   }
 
   .aka {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .gh {
-    margin-top: 3px;
-    font-size: 12px;
+    margin-top: 2px;
+    font-size: 11px;
+  }
+
+  .modes {
+    margin-top: 6px;
+  }
+
+  .mode-btn {
+    padding: 4px 10px;
+    font-size: 10px;
   }
 }
 
@@ -633,13 +818,26 @@ kbd {
     font-size: 12px;
   }
 
-  .win-torta {
-    width: 68px;
-    height: 124px;
+  .win-pick {
+    width: 46px;
   }
 
-  .win-tit {
-    width: 64px;
-    height: 84px;
+  .win-pick img {
+    width: 44px;
+    height: 56px;
+  }
+
+  .win-pick.tit {
+    width: 54px;
+  }
+
+  .win-pick.tit img {
+    width: 50px;
+    height: 66px;
+  }
+
+  .mode-btn {
+    padding: 6px 10px;
+    font-size: 10px;
   }
 }
