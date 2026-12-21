@@ -1,9 +1,10 @@
-# TIT-TAR the TORTAS HUNTER
+# TIT-TAR THE TORTA HUNTER
 
 A top-down 2D taco shooter for the browser. TIT-TAR, shown as his full-body
-photo, hunts five TORTAS who hide at a dark heavy metal concert festival. He collects Flamin' Hot
+photo, hunts seven TORTAS (five classic Tortas, the KING TORTA and the TORTA
+POUNDER) who hide at a dark heavy metal concert festival. He collects Flamin' Hot
 Cheetos and Micheladas, shoots tacos, dodges the moving bacon slices, and
-catches all five Tortas to win.
+catches all seven Tortas to win.
 
 Created by Developer: Doug Cimini (a.k.a. ~Z3r0~Divisi0n~3rr0r~).
 
@@ -46,13 +47,43 @@ bun run build
 bun run friend
 ```
 
-Serves the game on `127.0.0.1:8080` and opens a free Cloudflare Quick Tunnel.
+Serves the game on `127.0.0.1:8080` and opens a Cloudflare tunnel with the
+fixed, easy-to-remember link:
+
+**https://dcminer80.dpdns.org**
+
 The first run downloads the tunnel client (`cloudflared`) into `.tools/`. After
-a few seconds it prints a public link like
-`https://something-words.trycloudflare.com`. Send that link to your friend.
-The link is public while the window stays open and stops working when you
-press Ctrl+C. Each run gives a new link. On a Mac, install the client first
-with `brew install cloudflared`.
+a few seconds it prints the link. Send it to your friend. The link is public
+while the window stays open and stops working when you press Ctrl+C. On a
+Mac, install the client first with `brew install cloudflared`.
+
+If no named tunnel is set up, the script falls back to a free Cloudflare Quick
+Tunnel and prints a random link like
+`https://something-words.trycloudflare.com`. That random link changes on each
+start.
+
+### Fixed link setup (done for this project)
+
+The fixed link uses the free domain `dcminer80.dpdns.org` (DigitalPlat
+FreeDomain) with its nameservers delegated to Cloudflare, plus a named
+Cloudflare tunnel. The settings are in `scripts/named-tunnel.json` (`hostname`,
+`tunnel` name and the tunnel `uuid`). To set it up for another domain:
+
+1. Add the full domain (for example `dcminer80.dpdns.org`; free domain
+   services like DigitalPlat do not allow hyphens in names) to a free
+   Cloudflare account, choose the Free plan, and copy the two Cloudflare
+   nameservers it shows. You can skip the MX, www and root DNS warnings:
+   the tunnel adds its own DNS record later.
+2. Claim the same name from a free domain service that lets you set your own
+   nameservers (for example DigitalPlat FreeDomain,
+   https://dash.domain.digitalplat.org) and enter those nameservers there.
+3. When Cloudflare shows the domain as Active, run `bun run tunnel:setup`.
+   It signs in to Cloudflare in the browser when needed, creates the named
+   tunnel, points the domain at it, and saves the tunnel ID in
+   `scripts/named-tunnel.json`.
+4. `bun run friend` and `bun run friend:stay` now always print and use the
+   same fixed link. The random link is used only when no named tunnel is set up.
+   Check the setup with `node scripts/tunnel-setup.mjs --check`.
 
 ### Keep the tunnel running after you close the app (Windows)
 
@@ -67,10 +98,10 @@ running after Freebuff, the terminal or your editor closes, until you run:
 bun run friend:stop
 ```
 
-The link is printed when it starts and is saved in `.tools/friend.log`. Each
-start gives a new link. It stops if the computer restarts or the internet drops
-for a long time. Running `bun run friend:stay` again while it is up just shows
-the current link.
+The link is printed when it starts and is saved in `.tools/friend.log`. With
+the fixed link the address is the same on every start. It stops if the
+computer restarts or the internet drops for a long time. Running `bun run
+friend:stay` again while it is up just shows the current link.
 
 ## Controls
 
@@ -93,15 +124,30 @@ Safari). No install is needed.
   game waits until the intro ends. Pressing `M` silences it.
 - **Snacks:** 12 Cheetos bags and 12 Micheladas are scattered around the map
   and glow in the dark. Touch one or hit it with a taco to collect it (+50).
-- **Tortas:** the five Tortas wander the festival and stay hidden until TIT-TAR
-  gets close. Once seen, a portrait marker at the screen edge points to them
+- **Tortas:** the seven Tortas (five classic Tortas, the KING TORTA and the
+  TORTA POUNDER) wander the festival and stay hidden until TIT-TAR gets close.
+  Once seen, a portrait marker at the screen edge points to them
   with the distance. Each Torta shows the snacks she wants above her head
   (bright if TIT-TAR has it, dim if he still needs it). Without both snacks
   she runs from him. She also teases him with flirty lines in a speech bubble
   (`TAUNTS` in `src/main.ts`).
 - **Catch a Torta:** hit her with a taco while carrying both snacks (+500).
-  Catch all five to win. Faster hunts give a bigger time bonus. Speaker towers, cars
+  Catch all seven to win. Faster hunts give a bigger time bonus. Speaker towers, cars
   and trees block tacos.
+- **KING TORTA:** the sixth Torta, a big gold-framed Torta with a crown and a
+  deep Latina voice. She only says "Leave Me Alone I'm Starving". If TIT-TAR
+  gets close to her (about 132 pixels), she gives him a massive heart attack:
+  10 seconds (`KING_STROKE_TIME`) of violent screen shake, a 310 BPM heart
+  monitor and "MASSIVE HEART ATTACK!!!" across the screen. He moves slower and
+  cannot throw tacos until it ends. After it ends he has a short grace period to
+  get away. Keep your distance and shoot her with a taco from far away. She is
+  also bigger, slower and easier to hit than the other Tortas.
+- **TORTA POUNDER:** the seventh Torta, a curvy Latina in a white crop top and
+  tight blue jeans with a bright blue frame and edge marker. She has her own
+  flirty Latina voice (`POUNDER_VOICE`, Google español) and her own sayings
+  (`POUNDER_LINES`, `POUNDER_MATING_CALLS`). Her signature tease is "If You
+  Stopped To See This, You Are A Torta Pounder". She hunts, flees and is caught
+  like the other Tortas: bring both snacks and hit her with a taco.
 - **Hunt timer:** TIT-TAR must collect a snack or catch a Torta at least every
   14 seconds. If the timer hits zero he strokes out for 5 seconds: the screen
   shakes, the heart monitor spikes to 240 BPM with an alarm, "TIT-TAR is
@@ -164,13 +210,18 @@ Safari). No install is needed.
 ## Voices and sounds
 
 - Speech bubbles are played from recorded audio files in
-  `public/audio/voice/` (94 short mp3 clips). They were recorded from Google
+  `public/audio/voice/` (111 short mp3 clips). They were recorded from Google
   Chrome on Windows 11 with the voices the game picks there: Google UK English
   Male for TIT-TAR and the announcer (`intro`, `tit-cheetos`, `tit-michelada`,
-  `tit-safe`) and Google US English for the five Tortas (`torta1-*` ...
-  `torta5-*`), each with her own pitch and rate (`TORTA_VOICES`). Every browser
-  plays these same files, so the voices sound the same on Chrome, Edge, Firefox
-  and Safari. Speech pauses while he strokes out and when muted (`M`).
+  `tit-safe`), Google US English for the five classic Tortas (`torta1-*` ...
+  `torta5-*`), each with her own pitch and rate (`TORTA_VOICES`), Google
+  español pitched low for the KING TORTA (`king-starving`, deep Latina voice,
+  `KING_VOICE`), and Google español with a fuller, flirty tone for the TORTA
+  POUNDER (`pounder-*`, `POUNDER_VOICE`: 8 own taunts, 4 mating calls and her
+  wants). Every browser plays these same files, so the voices sound the
+  same on Chrome, Edge, Firefox and Safari. Speech pauses while he strokes out
+  and when muted (`M`). The King Torta's line still plays during her heart
+  attack.
 - If a voice file is missing, the game falls back to the browser's built-in
   speech system: the Tortas use a female Spanish voice when the computer has
   one and a female English voice otherwise, and TIT-TAR and the announcer use
@@ -200,17 +251,21 @@ Sound credits (both CC0 / public domain, from Freesound):
 - `src/game.css`: HUD, start card and win card.
 - `public/images/`: the game art. `tit-tar.jpg` is TIT-TAR (the full photo is
   drawn as the player sprite, nothing cropped), `torta-1.webp` and
-  `torta-2.png` are the Tortas, `cheetos.png` and `michelada.png` are the
+  `torta-2.png` are the classic Tortas, `king-torta.webp` is the KING TORTA,
+  `torta-pounder.webp` is the TORTA POUNDER, `cheetos.png` and `michelada.png` are the
   snacks, and `bacon.png` is the bacon obstacle (all with the backgrounds
   removed so they sit cleanly on the dark map).
 - `public/audio/`: the pig oink and burp recordings. `public/audio/voice/`
   holds the recorded character speech (mp3, one file per line).
 - `index.html`: title, description, theme color and favicon.
 - `scripts/share.mjs`, `scripts/friend.mjs`: local network share and Cloudflare
-  tunnel. `scripts/record-voices.py`: records the character voice files from
-  Google Chrome on Windows.
+  tunnel. `scripts/tunnel-setup.mjs` and `scripts/named-tunnel.json`: one-time
+  setup for the fixed named-tunnel link. `scripts/record-voices.py`: records the
+  character voice files from Google Chrome on Windows.
 
 ## Releases
 
 Releases are on the GitHub Releases page with a downloadable zip of the built
-game (`dist/client`) attached.
+game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-tortas-hunter/releases
+
+Latest release: v1.2.0.

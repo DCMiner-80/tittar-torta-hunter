@@ -16,6 +16,8 @@ $running = Get-CimInstance Win32_Process | Where-Object {
 if ($running) {
   "The tunnel is already running (pid $($running[0].ProcessId))."
   if (Test-Path $log) {
+    $m = Select-String -Path $log -Pattern 'GAME_URL=(https://\S+)' -AllMatches
+    if ($m) { "Tunnel URL: $($m.Matches[0].Groups[1].Value)"; exit 0 }
     $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches
     if ($m) { "Tunnel URL: $($m.Matches[0].Value)"; exit 0 }
   }
@@ -40,6 +42,8 @@ $url = $null
 for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Milliseconds 500
   if (Test-Path $log) {
+    $m = Select-String -Path $log -Pattern 'GAME_URL=(https://\S+)' -AllMatches
+    if ($m) { $url = $m.Matches[0].Groups[1].Value; break }
     $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches
     if ($m) { $url = $m.Matches[0].Value; break }
   }

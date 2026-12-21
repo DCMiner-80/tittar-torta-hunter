@@ -1,8 +1,8 @@
 {
   "name": "tittar-tortas-hunter",
   "private": true,
-  "version": "1.1.2",
-  "description": "TIT-TAR the TORTAS HUNTER: a top-down 2D taco shooter for the browser. Hunt five Tortas in the heavy metal concert festival, grab Flamin' Hot Cheetos and Micheladas, dodge the moving bacon, and catch all five to win.",
+  "version": "1.2.0",
+  "description": "TIT-TAR THE TORTA HUNTER: a top-down 2D taco shooter for the browser. Hunt seven Tortas, including the King Torta and the Torta Pounder, in the heavy metal concert festival, grab Flamin' Hot Cheetos and Micheladas, dodge the moving bacon, and catch all seven to win.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "share": "node scripts/share.mjs",
     "friend": "node scripts/friend.mjs",
+    "tunnel:setup": "node scripts/tunnel-setup.mjs",
     "friend:stay": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/friend-stay.ps1",
     "friend:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/friend-stop.ps1",
     "typecheck": "tsc --noEmit"

@@ -2,9 +2,10 @@
 
 The game normally plays these mp3 files, so every browser sounds the same.
 The files were recorded from Google Chrome on Windows 11 with the voices the
-game picks there: Google UK English Male for TIT-TAR and the announcer, and
-Google US English for the Tortas. The game falls back to the browser's own
-speech system only when a file is missing.
+game picks there: Google UK English Male for TIT-TAR and the announcer,
+Google US English for the classic Tortas, Google español (pitched down) for
+the King Torta, and Google español for the Torta Pounder. The game falls back
+to the browser's own speech system only when a file is missing.
 
 Run this script again when a voice line, pitch or rate changes:
 
@@ -16,7 +17,8 @@ It needs Windows and Google Chrome. Set the default output device volume to
 because it records everything the speakers play. The script starts Chrome
 off-screen with a temporary profile, speaks every line, records the sound
 output (WASAPI loopback) and writes one mp3 per line to public/audio/voice/.
-Keep the TORTA_VOICES, TAUNTS, MATING_CALLS and BARN_LINE values below the
+Keep the TORTA_VOICES, KING_VOICE, POUNDER_VOICE, TAUNTS, POUNDER_LINES,
+MATING_CALLS, POUNDER_MATING_CALLS, KING_LINE and BARN_LINE values below the
 same as in src/main.ts.
 """
 
@@ -45,6 +47,10 @@ PORT = 8766
 SR = 48000
 VOICE_MALE = 'Google UK English Male'  # TIT-TAR and the announcer
 VOICE_FEMALE = 'Google US English'  # the Tortas
+VOICE_LATINA = 'Google español'  # the King Torta and the Torta Pounder
+KING_LINE = "Leave Me Alone I'm Starving"
+KING_VOICE = (0.5, 0.85)
+POUNDER_VOICE = (0.8, 0.95)
 
 # ---------- lines (keep in sync with src/main.ts) ----------
 INTRO_LINE = 'The Great TIT-TAR Torta Hunter!'
@@ -61,10 +67,26 @@ TAUNTS = [
     'These Red Fingers Are Extra Spicy',
     'You Need More Than Tacos For This Torta',
 ]
+POUNDER_LINES = [
+    'If You Stopped To See This, You Are A Torta Pounder',
+    'Come Here TIT-TAR, I Will Pound You Good',
+    'You Want This Torta? Come And Pound It',
+    'Hey Torta Pounder, My Eyes Are Up Here',
+    'I Pound Harder Than A Michelada Hangover',
+    'No Snacks, No Pound Cake, Mi Amor',
+    'These Jeans Are Tight, But My Tacos Are Tighter',
+    'Keep Staring, Torta Pounder, I Know You Want It',
+]
 MATING_CALLS = [
     '¡Oink! ¡Oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
     '¡Oink oink! ¡Buurp! ¡Ven a mí, tocinito!',
     '¡Burp! ¡Oink! ¡Ese tocino me pone loca!',
+    '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
+]
+POUNDER_MATING_CALLS = [
+    '¡Oink! ¡Oink! ¡Torta Pounder! ¡Ven a mí, tocinito!',
+    '¡Oink oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
+    '¡Burp! ¡Oye, Torta Pounder! ¡Ese tocino me pone loca!',
     '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
 ]
 TORTA_VOICES = [(1.28, 1.04), (1.08, 0.96), (1.42, 1.08), (0.95, 0.92), (1.18, 1.0)]
@@ -92,6 +114,17 @@ def build_sessions():
         cs.append(clip(f'torta{n}-want-cheetos', VOICE_FEMALE, '¡QUIERO CHEETOS!', pitch, rate))
         cs.append(clip(f'torta{n}-want-michelada', VOICE_FEMALE, '¡QUIERO MICHELADA!', pitch, rate))
         sessions[f'torta{n}'] = cs
+    # The King Torta: a deep Latina voice, and she only says one line.
+    sessions['king'] = [clip('king-starving', VOICE_LATINA, KING_LINE, KING_VOICE[0], KING_VOICE[1])]
+    # The Torta Pounder: her own flirty Latina voice and her own sayings.
+    p0, p1 = POUNDER_VOICE
+    cs = [clip(f'pounder-taunt-{j}', VOICE_LATINA, t, p0, p1) for j, t in enumerate(POUNDER_LINES)]
+    cs += [clip(f'pounder-mating-{j}', VOICE_LATINA, t, p0, p1) for j, t in enumerate(POUNDER_MATING_CALLS)]
+    cs.append(clip('pounder-aypapi', VOICE_LATINA, '¡Ay, papi!', p0, p1))
+    cs.append(clip('pounder-want-both', VOICE_LATINA, '¡QUIERO CHEETOS Y MICHELADA!', p0, p1))
+    cs.append(clip('pounder-want-cheetos', VOICE_LATINA, '¡QUIERO CHEETOS!', p0, p1))
+    cs.append(clip('pounder-want-michelada', VOICE_LATINA, '¡QUIERO MICHELADA!', p0, p1))
+    sessions['pounder'] = cs
     return sessions
 
 

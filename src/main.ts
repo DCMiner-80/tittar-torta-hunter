@@ -1,6 +1,6 @@
 import './game.css'
 
-// TIT-TAR the TORTAS HUNTER — a top-down taco shooter.
+// TIT-TAR THE TORTA HUNTER — a top-down taco shooter.
 // Hunt two hidden Tortas in the barrio, shoot Flamin' Hot Cheetos and
 // Micheladas with tacos to collect them, then hit each Torta with a taco.
 
@@ -22,6 +22,9 @@ const DISCOVER_RANGE = 560
 const HUNT_LIMIT = 14 // seconds without a snack before TIT-TAR strokes out
 const BARN_HUNT_LIMIT = 30 // safe-space timer at THE CL@W OF DE@TH B@RN
 const STROKE_TIME = 5 // how long the attack lasts
+const KING_STROKE_TIME = 10 // King Torta's massive heart attack lasts twice as long
+const KING_RANGE = 132 // TIT-TAR gets this close to the King Torta and she gives him a heart attack
+const KING_LINE = "Leave Me Alone I'm Starving"
 const ECG_LEN = 150 // samples in the heart monitor trace
 const BACON_COUNT = 10 // moving bacon slices that cause a stroke on touch
 const BACON_SPEED_MIN = 65
@@ -37,6 +40,8 @@ const IMG_SRC = {
   michelada: '/images/michelada.png',
   torta1: '/images/torta-1.webp',
   torta2: '/images/torta-2.png',
+  king: '/images/king-torta.webp',
+  pounder: '/images/torta-pounder.webp',
   bacon: '/images/bacon.png',
 } as const
 type ImgKey = keyof typeof IMG_SRC
@@ -64,6 +69,9 @@ interface Torta {
   id: number
   name: string
   img: ImgKey
+  king: boolean
+  pounder: boolean
+  voiceKey: string // prefix of her recorded voice clips, e.g. torta1, king, pounder
   x: number
   y: number
   tx: number
@@ -123,12 +131,14 @@ interface FloatText {
 
 type Phase = 'title' | 'playing' | 'won'
 
-const TORTA_DEFS: { name: string; img: ImgKey }[] = [
+const TORTA_DEFS: { name: string; img: ImgKey; king?: boolean; pounder?: boolean; voice?: string }[] = [
   { name: 'TORTA #1', img: 'torta1' },
   { name: 'TORTA #2', img: 'torta2' },
   { name: 'TORTA #3', img: 'torta1' },
   { name: 'TORTA #4', img: 'torta2' },
   { name: 'TORTA #5', img: 'torta1' },
+  { name: 'KING TORTA', img: 'king', king: true, voice: 'king' },
+  { name: 'TORTA POUNDER', img: 'pounder', pounder: true, voice: 'pounder' },
 ]
 
 // Each Torta gets her own voice: a pitch and a speed.
@@ -139,6 +149,12 @@ const TORTA_VOICES: { pitch: number; rate: number }[] = [
   { pitch: 0.95, rate: 0.92 }, // Torta #4: low and slow
   { pitch: 1.18, rate: 1.0 }, // Torta #5: sweet and steady
 ]
+
+// The King Torta: a deep Latina voice. She only says one line.
+const KING_VOICE = { pitch: 0.5, rate: 0.85 }
+
+// The Torta Pounder: a full, flirty Latina voice. She has her own sayings.
+const POUNDER_VOICE = { pitch: 0.8, rate: 0.95 }
 
 // What the Tortas tease TIT-TAR with when he gets close.
 const TAUNTS = [
@@ -154,11 +170,31 @@ const TAUNTS = [
   'You Need More Than Tacos For This Torta',
 ]
 
+// What the TORTA POUNDER teases TIT-TAR with instead of the shared TAUNTS.
+const POUNDER_LINES = [
+  'If You Stopped To See This, You Are A Torta Pounder',
+  'Come Here TIT-TAR, I Will Pound You Good',
+  'You Want This Torta? Come And Pound It',
+  'Hey Torta Pounder, My Eyes Are Up Here',
+  'I Pound Harder Than A Michelada Hangover',
+  'No Snacks, No Pound Cake, Mi Amor',
+  'These Jeans Are Tight, But My Tacos Are Tighter',
+  'Keep Staring, Torta Pounder, I Know You Want It',
+]
+
 // What the Tortas squeal when TIT-TAR shoots a bacon slice.
 const MATING_CALLS = [
   '¡Oink! ¡Oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
   '¡Oink oink! ¡Buuurp! ¡Ven a mí, tocinito!',
   '¡Burp! ¡Oink! ¡Ese tocino me pone loca!',
+  '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
+]
+
+// The TORTA POUNDER's own mating calls.
+const POUNDER_MATING_CALLS = [
+  '¡Oink! ¡Oink! ¡Torta Pounder! ¡Ven a mí, tocinito!',
+  '¡Oink oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
+  '¡Burp! ¡Oye, Torta Pounder! ¡Ese tocino me pone loca!',
   '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
 ]
 
@@ -180,6 +216,8 @@ let baconSafeT = 0 // short grace period after touching bacon
 // THE CL@W OF DE@TH B@RN: the death metal barn and TIT-TAR's safe space
 let barn: Rect = { x: 0, y: 0, w: 260, h: 200 }
 let barnCool = 0 // pause before the safe space can trigger again
+let kingAttack = false // true while TIT-TAR has the King Torta's massive heart attack
+let kingSafeT = 0 // short grace after her heart attack so TIT-TAR can get away
 let barnJoyT = 0 // how long TIT-TAR still spins around happily
 let barnSpin = 0
 let tacos: Taco[] = []
@@ -355,12 +393,15 @@ function decodeSamples() {
 // Chrome on Windows 11 (Google UK English Male for TIT-TAR and the announcer,
 // Google US English for the Tortas). Every browser plays the same sound now.
 const VOICE_CLIP_IDS: string[] = (() => {
-  const ids = ['intro', 'tit-cheetos', 'tit-michelada', 'tit-safe']
+  const ids = ['intro', 'tit-cheetos', 'tit-michelada', 'tit-safe', 'king-starving']
   for (let n = 1; n <= TORTA_VOICES.length; n++) {
     for (let j = 0; j < TAUNTS.length; j++) ids.push(`torta${n}-taunt-${j}`)
     for (let j = 0; j < MATING_CALLS.length; j++) ids.push(`torta${n}-mating-${j}`)
     ids.push(`torta${n}-aypapi`, `torta${n}-want-both`, `torta${n}-want-cheetos`, `torta${n}-want-michelada`)
   }
+  for (let j = 0; j < POUNDER_LINES.length; j++) ids.push(`pounder-taunt-${j}`)
+  for (let j = 0; j < POUNDER_MATING_CALLS.length; j++) ids.push(`pounder-mating-${j}`)
+  ids.push('pounder-aypapi', 'pounder-want-both', 'pounder-want-cheetos', 'pounder-want-michelada')
   return ids
 })()
 const voiceClips: Record<string, AudioBuffer> = {}
@@ -852,6 +893,8 @@ function resetWorld() {
   bacons = []
   baconSafeT = 0
   barnCool = 0
+  kingAttack = false
+  kingSafeT = 0
   barnJoyT = 0
   barnSpin = 0
   inv.cheetos = 0
@@ -956,10 +999,14 @@ function resetWorld() {
   }
   TORTA_DEFS.forEach((def, i) => {
     const s = tortaSpots[i]
+    const voice = def.king ? KING_VOICE : def.pounder ? POUNDER_VOICE : TORTA_VOICES[i % TORTA_VOICES.length]
     tortas.push({
       id: i,
       name: def.name,
       img: def.img,
+      king: !!def.king,
+      pounder: !!def.pounder,
+      voiceKey: def.voice ?? `torta${i + 1}`,
       x: s.x,
       y: s.y,
       tx: s.x,
@@ -972,8 +1019,8 @@ function resetWorld() {
       tauntT: 0.8 + rng() * 1.6,
       lastLine: -1,
       bob: rng() * TAU,
-      voicePitch: TORTA_VOICES[i % TORTA_VOICES.length].pitch,
-      voiceRate: TORTA_VOICES[i % TORTA_VOICES.length].rate,
+      voicePitch: voice.pitch,
+      voiceRate: voice.rate,
       excitedT: 0,
     })
   })
@@ -1084,7 +1131,7 @@ function speakTitTar(text: string) {
 // A Torta's recorded line. If the file is missing, the browser voice speaks it.
 function speakTorta(t: Torta, suffix: string, text: string, maxQueued = 2) {
   if (muted || bubblesMuted) return
-  if (queueVoiceClip(`torta${t.id + 1}-${suffix}`, maxQueued)) return
+  if (queueVoiceClip(`${t.voiceKey}-${suffix}`, maxQueued)) return
   bubbleSpeak(text, t.voicePitch, t.voiceRate)
 }
 
@@ -1166,15 +1213,32 @@ function updateFx(dt: number) {
   }
 }
 
-function startEpisode(cause: 'hunt' | 'bacon' = 'hunt') {
-  episodeT = STROKE_TIME
+function startEpisode(cause: 'hunt' | 'bacon' | 'king' = 'hunt') {
+  const massive = cause === 'king'
+  kingAttack = massive
+  episodeT = massive ? KING_STROKE_TIME : STROKE_TIME
   alarmT = 0
   bubblesMuted = true // no chatter, the heart alarm takes over
   cancelSpeech()
   app.classList.add('quake')
-  spawnParticles(player.x, player.y - 40, cause === 'bacon' ? ['#ff4d4d', '#c2562f', '#ffb37a'] : ['#ff4d4d', '#ff8c8c'], 12, 170, true)
-  addText(player.x, player.y - 126, cause === 'bacon' ? '¡AY, EL TOCINO!' : '¡AY, MI CORAZÓN!', cause === 'bacon' ? '#ffb37a' : '#ff6b6b')
+  const colors = cause === 'bacon' ? ['#ff4d4d', '#c2562f', '#ffb37a'] : ['#ff4d4d', '#ff8c8c']
+  spawnParticles(player.x, player.y - 40, massive ? ['#ff2d3d', '#ff6fb5', '#ffd34d', '#ffffff'] : colors, massive ? 26 : 12, massive ? 260 : 170, true)
+  addText(player.x, player.y - 126, cause === 'bacon' ? '¡AY, EL TOCINO!' : massive ? '¡MASSIVE HEART ATTACK!' : '¡AY, MI CORAZÓN!', cause === 'bacon' ? '#ffb37a' : massive ? '#ff2d3d' : '#ff6b6b')
   sfx.stroke()
+}
+
+// The King Torta is starving: get too close and she gives TIT-TAR a massive heart attack.
+function kingHeartAttack(t: Torta) {
+  kingSafeT = KING_STROKE_TIME + 2.2
+  t.bubble = KING_LINE
+  t.bubbleT = 3.6
+  startEpisode('king')
+  addText(t.x, t.y - 104, '¡MASSIVE HEART ATTACK!', '#ff2d3d')
+  spawnParticles(t.x, t.y - 30, ['#ff2d3d', '#ff6fb5', '#ffd34d'], 18, 230, true)
+  // Her line plays over the heart alarm, even though the other chatter is paused.
+  if (!muted) {
+    if (!queueVoiceClip('king-starving', 1)) bubbleSpeak(KING_LINE, t.voicePitch, t.voiceRate)
+  }
 }
 
 // TIT-TAR touched a bacon slice: instant stroke, and the slice bounces away.
@@ -1220,7 +1284,8 @@ function exciteTortas() {
     if (t.caught) continue
     t.discovered = true
     t.excitedT = 2.8
-    t.bubble = MATING_CALLS[(t.id + Math.floor(Math.random() * MATING_CALLS.length)) % MATING_CALLS.length]
+    const calls = t.pounder ? POUNDER_MATING_CALLS : MATING_CALLS
+    t.bubble = calls[(t.id + Math.floor(Math.random() * calls.length)) % calls.length]
     t.bubbleT = 2.8
     t.tauntT = 6
     spawnParticles(t.x, t.y - 30, ['#ff6fb5', '#ff9ccf', '#ff4d6d', '#ffd34d'], 12, 190, true)
@@ -1338,8 +1403,9 @@ function speakExcited() {
     let pick: SpeechSynthesisVoice | undefined
     for (const t of tortas) {
       if (t.caught) continue
-      const mi = Math.max(0, MATING_CALLS.indexOf(t.bubble))
-      if (queueVoiceClip(`torta${t.id + 1}-mating-${mi}`, 8)) continue
+      const calls = t.pounder ? POUNDER_MATING_CALLS : MATING_CALLS
+      const mi = Math.max(0, calls.indexOf(t.bubble))
+      if (queueVoiceClip(`${t.voiceKey}-mating-${mi}`, 8)) continue
       if (!synthReady) {
         synthReady = true
         synth = window.speechSynthesis
@@ -1363,8 +1429,8 @@ function speakExcited() {
 }
 
 function updateEcg(dt: number) {
-  const bps = episodeT > 0 ? 3.4 : 1.15
-  const amp = episodeT > 0 ? 3 : 1
+  const bps = kingAttack ? 4.6 : episodeT > 0 ? 3.4 : 1.15
+  const amp = kingAttack ? 4.4 : episodeT > 0 ? 3 : 1
   const steps = Math.max(1, Math.round(dt * 120))
   for (let i = 0; i < steps; i++) {
     ecgTime += 1 / 120
@@ -1384,6 +1450,7 @@ function update(dt: number) {
   if (phase !== 'playing') return
 
   if (barnCool > 0) barnCool -= dt
+  if (kingSafeT > 0) kingSafeT -= dt
   updateMetal(dt)
 
   // --- announcer intro: the world waits until the title finishes ---
@@ -1410,6 +1477,7 @@ function update(dt: number) {
     }
     if (episodeT <= 0) {
       episodeT = 0
+      kingAttack = false
       huntT = HUNT_LIMIT
       app.classList.remove('quake')
       bubblesMuted = false
@@ -1438,7 +1506,7 @@ function update(dt: number) {
   player.moving = mlen > 0.05
   if (player.moving) player.walk += dt
   // He is slow and shaky during the attack.
-  const moveSpeed = episodeT > 0 ? PLAYER_SPEED * 0.55 : PLAYER_SPEED
+  const moveSpeed = episodeT > 0 ? PLAYER_SPEED * (kingAttack ? 0.4 : 0.55) : PLAYER_SPEED
   player.x += mx * moveSpeed * dt
   player.y += my * moveSpeed * dt
   resolveObstacles(player, player.r)
@@ -1534,17 +1602,25 @@ function update(dt: number) {
     }
     const d = Math.hypot(player.x - t.x, player.y - t.y)
     if (d < DISCOVER_RANGE) t.discovered = true
+    // The King Torta is starving: get too close and she gives TIT-TAR a massive heart attack.
+    if (t.king && episodeT <= 0 && winIn <= 0 && kingSafeT <= 0 && d < KING_RANGE) kingHeartAttack(t)
     // She teases TIT-TAR when he gets close.
     if (t.discovered && d < 540) {
       t.tauntT -= dt
       if (t.tauntT <= 0 && t.bubbleT <= 0) {
-        let idx = Math.floor(Math.random() * TAUNTS.length)
-        if (idx === t.lastLine) idx = (idx + 1) % TAUNTS.length
-        t.lastLine = idx
-        t.bubble = TAUNTS[idx]
         t.bubbleT = 3
         t.tauntT = 4.2 + Math.random() * 2.2
-        speakTorta(t, `taunt-${idx}`, t.bubble)
+        if (t.king) {
+          t.bubble = KING_LINE
+          speakTorta(t, 'starving', t.bubble)
+        } else {
+          const lines = t.pounder ? POUNDER_LINES : TAUNTS
+          let idx = Math.floor(Math.random() * lines.length)
+          if (idx === t.lastLine) idx = (idx + 1) % lines.length
+          t.lastLine = idx
+          t.bubble = lines[idx]
+          speakTorta(t, `taunt-${idx}`, t.bubble)
+        }
       }
     } else if (t.tauntT > 1.4) {
       t.tauntT = 1.4
@@ -1552,7 +1628,7 @@ function update(dt: number) {
     const canCatch = inv.cheetos > 0 && inv.michelada > 0
     const fleeing = !canCatch && d < 330 && d > 1
     if (fleeing) {
-      const sp = 150
+      const sp = t.king ? 120 : 150
       t.x -= ((player.x - t.x) / d) * sp * dt
       t.y -= ((player.y - t.y) / d) * sp * dt
       t.tx = t.x
@@ -1648,6 +1724,7 @@ function finishRun() {
   phase = 'won'
   metalOn = false
   episodeT = 0
+  kingAttack = false
   app.classList.remove('quake')
   lastBonus = Math.max(0, 900 - Math.floor(elapsed) * 5)
   score += lastBonus
@@ -2224,21 +2301,24 @@ function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
     if (!t.discovered) continue
     const hop = !t.caught && t.excitedT > 0 ? Math.abs(Math.sin(time * 11 + t.id * 1.3)) * 14 : 0
     const bob = (t.caught ? Math.sin(time * 6 + t.id) * 3 : Math.sin(time * 2.4 + t.id * 1.7) * 3) - hop
-    const w = 64
-    const h = 116
+    const king = t.king
+    const pounder = t.pounder
+    const w = king ? 104 : 64
+    const h = king ? 158 : 116
+    const frame = t.caught || king ? '#ffd34d' : pounder ? '#5fb0ff' : '#ff8cc6'
     const x = t.x - w / 2
     const y = t.y - h / 2 + bob - 14
     ctx.save()
     // ground shadow
     ctx.fillStyle = 'rgba(0,0,0,0.4)'
     ctx.beginPath()
-    ctx.ellipse(t.x, t.y + 40, 34, 14, 0, 0, TAU)
+    ctx.ellipse(t.x, t.y + (king ? 62 : 40), king ? 50 : 34, king ? 20 : 14, 0, 0, TAU)
     ctx.fill()
     // glow frame
-    ctx.shadowColor = t.caught ? '#ffd34d' : '#ff6fb5'
-    ctx.shadowBlur = 30
+    ctx.shadowColor = t.caught ? '#ffd34d' : king ? '#ffb02e' : pounder ? '#3d9bff' : '#ff6fb5'
+    ctx.shadowBlur = king ? 42 : 30
     roundRect(ctx, x, y, w, h, 16)
-    ctx.fillStyle = '#ff8cc6'
+    ctx.fillStyle = frame
     ctx.fill()
     ctx.restore()
 
@@ -2249,8 +2329,8 @@ function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
     ctx.restore()
 
     ctx.save()
-    ctx.lineWidth = 5
-    ctx.strokeStyle = t.caught ? '#ffd34d' : '#ff8cc6'
+    ctx.lineWidth = king ? 7 : 5
+    ctx.strokeStyle = frame
     roundRect(ctx, x, y, w, h, 16)
     ctx.stroke()
     ctx.lineWidth = 2
@@ -2259,15 +2339,38 @@ function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
     ctx.stroke()
     ctx.restore()
 
+    // KING TORTA's crown
+    if (king) {
+      ctx.save()
+      const cx = t.x
+      const cy = y - 8
+      ctx.fillStyle = '#ffd34d'
+      ctx.strokeStyle = '#7a4a08'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(cx - 26, cy)
+      ctx.lineTo(cx - 30, cy - 24)
+      ctx.lineTo(cx - 13, cy - 11)
+      ctx.lineTo(cx, cy - 30)
+      ctx.lineTo(cx + 13, cy - 11)
+      ctx.lineTo(cx + 30, cy - 24)
+      ctx.lineTo(cx + 26, cy)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
+
     // name tag
     ctx.save()
-    ctx.font = '900 15px "Arial Black", Impact, sans-serif'
+    ctx.font = king ? '900 17px "Arial Black", Impact, sans-serif' : '900 15px "Arial Black", Impact, sans-serif'
     ctx.textAlign = 'center'
     ctx.lineWidth = 4
     ctx.strokeStyle = 'rgba(20,8,20,0.9)'
-    ctx.fillStyle = t.caught ? '#ffd34d' : '#ffe3f1'
-    ctx.strokeText(t.name, t.x, t.y + 62)
-    ctx.fillText(t.name, t.x, t.y + 62)
+    ctx.fillStyle = t.caught || king ? '#ffd34d' : pounder ? '#bfe4ff' : '#ffe3f1'
+    const nameY = king ? t.y + h / 2 + 18 : t.y + 62
+    ctx.strokeText(t.name, t.x, nameY)
+    ctx.fillText(t.name, t.x, nameY)
 
     if (t.caught) {
       ctx.font = '900 17px "Arial Black", Impact, sans-serif'
@@ -2276,15 +2379,15 @@ function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
       ctx.fillText('¡CAZADA!', t.x, y - 12)
     } else {
       // what she wants: bright = in the bag, dim = still missing
-      const iy = y - 20
+      const iy = y - (king ? 48 : 20)
       drawSnackIcon(ctx, 'cheetos', t.x - 18, iy, inv.cheetos > 0 ? 1 : 0.35)
       drawSnackIcon(ctx, 'michelada', t.x + 18, iy, inv.michelada > 0 ? 1 : 0.35)
     }
 
     // speech bubble (wraps long taunts onto more lines)
     if (t.bubbleT > 0 && !t.caught) {
-      const maxW = 196
-      ctx.font = 'bold 14px "Trebuchet MS", sans-serif'
+      const maxW = king ? 236 : 196
+      ctx.font = king ? 'bold 15px "Trebuchet MS", sans-serif' : 'bold 14px "Trebuchet MS", sans-serif'
       ctx.textAlign = 'center'
       const lines: string[] = []
       let cur = ''
@@ -2304,7 +2407,7 @@ function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
       const bw = tw + 24
       const bh = lines.length * lh + 12
       const bx = t.x - bw / 2
-      const tipY = y - 42
+      const tipY = y - (king ? 62 : 42)
       const by = tipY - bh - 2
       ctx.fillStyle = '#fff6ea'
       ctx.strokeStyle = '#2b1320'
@@ -2692,7 +2795,7 @@ function drawEdgeMarkers(ctx: CanvasRenderingContext2D) {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(ang)
-    ctx.fillStyle = '#ff7fbe'
+    ctx.fillStyle = t.king ? '#ffd34d' : t.pounder ? '#5fb0ff' : '#ff7fbe'
     ctx.strokeStyle = '#fff'
     ctx.lineWidth = 3
     ctx.beginPath()
@@ -2715,7 +2818,7 @@ function drawEdgeMarkers(ctx: CanvasRenderingContext2D) {
     ctx.drawImage(img, (img.width - side) / 2, img.height * 0.03, side, side, cx - 21, cy - 21, 42, 42)
     ctx.restore()
     ctx.lineWidth = 3
-    ctx.strokeStyle = '#ff7fbe'
+    ctx.strokeStyle = t.king ? '#ffd34d' : t.pounder ? '#5fb0ff' : '#ff7fbe'
     ctx.beginPath()
     ctx.arc(cx, cy, 21, 0, TAU)
     ctx.stroke()
@@ -2736,7 +2839,7 @@ const app = document.getElementById('app')!
 app.innerHTML = `
   <canvas id="game"></canvas>
   <div id="hud">
-    <div class="brand"><span class="brand-main">TIT-TAR</span><span class="brand-sub">the TORTAS HUNTER</span></div>
+    <div class="brand"><span class="brand-main">TIT-TAR</span><span class="brand-sub">THE TORTA HUNTER</span></div>
     <div class="stats">
       <div class="stat" id="stat-cheetos" title="Flamin' Hot Cheetos in the bag"><img src="/images/cheetos.png" alt="" /><span><b id="v-cheetos">0</b><i>Cheetos</i></span></div>
       <div class="stat drink" id="stat-michelada" title="Micheladas in the bag"><img src="/images/michelada.png" alt="" /><span><b id="v-michelada">0</b><i>Michelada</i></span></div>
@@ -2814,11 +2917,13 @@ function renderTitle() {
     <div class="card title-card">
       <div class="hero">
         <div class="pick sm"><img src="/images/torta-1.webp" alt="Torta 1" /></div>
-        <div class="pick big"><img src="/images/tit-tar.jpg" alt="TIT-TAR" /></div>
         <div class="pick sm"><img src="/images/torta-2.png" alt="Torta 2" /></div>
+        <div class="pick big"><img src="/images/tit-tar.jpg" alt="TIT-TAR" /></div>
+        <div class="pick sm king"><img src="/images/king-torta.webp" alt="King Torta" /></div>
+        <div class="pick sm pounder"><img src="/images/torta-pounder.webp" alt="Torta Pounder" /></div>
       </div>
-      <h1><span>TIT-TAR</span><small>the TORTAS HUNTER</small></h1>
-      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the concert festival. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
+      <h1><span>TIT-TAR</span><small>THE TORTA HUNTER</small></h1>
+      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the concert festival. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>Tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
       <div class="how">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</div>
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
@@ -2826,6 +2931,8 @@ function renderTitle() {
         <div><b class="warn">Hurry:</b> a snack every ${HUNT_LIMIT} seconds, or TIT-TAR strokes out for ${STROKE_TIME} seconds (no tacos)</div>
         <div><b class="warn">Metal fest:</b> the barrio is one big heavy metal festival, with blast beats, cymbals and guitar riffs while you hunt. <kbd>M</kbd> mutes everything.</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
+        <div><b class="warn">KING TORTA:</b> the starving King Torta says "${KING_LINE}". Get close and she gives TIT-TAR a massive heart attack for ${KING_STROKE_TIME} seconds! Keep your distance and shoot her with a taco.</div>
+        <div><b class="warn">TORTA POUNDER:</b> the seventh Torta pounds the festival in a white crop top, tight jeans and a blue frame. She teases in her own Latina voice: "${POUNDER_LINES[0]}". Catch her like any other Torta: carry both snacks and hit her with a taco.</div>
         <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
         <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${BARN_HUNT_LIMIT} seconds instead of ${HUNT_LIMIT}.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
@@ -3411,10 +3518,10 @@ function drawScreenFx(ctx: CanvasRenderingContext2D) {
   ctx.font = 'bold 12px "Trebuchet MS", sans-serif'
   ctx.textAlign = 'left'
   ctx.fillStyle = ep ? '#ff9c9c' : '#9dffbf'
-  ctx.fillText(ep ? '♥ 240 BPM' : '♥ 72 BPM', mx + 14, my + 18)
+  ctx.fillText(kingAttack ? '♥ 310 BPM' : ep ? '♥ 240 BPM' : '♥ 72 BPM', mx + 14, my + 18)
   ctx.textAlign = 'right'
   ctx.fillStyle = ep ? '#ffe0e0' : '#ffd34d'
-  ctx.fillText(ep ? 'STROKE!' : `NEXT SNACK IN ${Math.max(0, Math.ceil(huntT))}s`, mx + mw - 14, my + 18)
+  ctx.fillText(kingAttack ? 'MASSIVE HEART ATTACK!' : ep ? 'STROKE!' : `NEXT SNACK IN ${Math.max(0, Math.ceil(huntT))}s`, mx + mw - 14, my + 18)
   // hunt timer bar
   const bx = mx + 14
   const bw = mw - 28
@@ -3443,9 +3550,10 @@ function drawScreenFx(ctx: CanvasRenderingContext2D) {
     ctx.textBaseline = 'middle'
     ctx.lineWidth = Math.max(5, size * 0.16)
     ctx.strokeStyle = '#2a0508'
-    ctx.strokeText('TIT-TAR is STROKING OUT!!!', 0, 0)
-    ctx.fillStyle = pulse > 0.5 ? '#ff4747' : '#ffd34d'
-    ctx.fillText('TIT-TAR is STROKING OUT!!!', 0, 0)
+    const banner = kingAttack ? 'MASSIVE HEART ATTACK!!!' : 'TIT-TAR is STROKING OUT!!!'
+    ctx.strokeText(banner, 0, 0)
+    ctx.fillStyle = pulse > 0.5 ? (kingAttack ? '#ff1f1f' : '#ff4747') : '#ffd34d'
+    ctx.fillText(banner, 0, 0)
     ctx.restore()
   }
 }
@@ -3533,6 +3641,12 @@ async function boot() {
       },
       get episode() {
         return episodeT
+      },
+      get kingAttack() {
+        return kingAttack
+      },
+      get kingSafeT() {
+        return kingSafeT
       },
       get intro() {
         return introT

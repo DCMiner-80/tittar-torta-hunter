@@ -191,7 +191,7 @@ body {
   position: absolute;
   inset: 0;
   display: none;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 20px;
   overflow: auto;
@@ -204,6 +204,7 @@ body {
 
 .card {
   width: min(660px, 100%);
+  margin: auto; /* centers when it fits, keeps the top reachable when the screen is short */
   background: linear-gradient(180deg, #2a1630, #190d1f);
   border: 3px solid #ffb648;
   border-radius: 26px;
@@ -250,6 +251,7 @@ body {
   justify-content: center;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .pick {
@@ -283,6 +285,20 @@ body {
 
 .pick.sm img {
   object-position: 50% 14%;
+}
+
+.pick.sm.king {
+  border-color: #ffd34d;
+  box-shadow: 0 0 0 2px rgba(255, 211, 77, 0.35), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.pick.sm.pounder {
+  border-color: #5fb0ff;
+  box-shadow: 0 0 0 2px rgba(95, 176, 255, 0.35), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.pick.sm.pounder img {
+  object-position: 50% 20%;
 }
 
 .lede {
@@ -487,6 +503,82 @@ kbd {
   letter-spacing: 0;
 }
 
+/* Short desktop or laptop screens: compact card with the rules in two columns. */
+@media (max-height: 960px) and (min-width: 700px) {
+  .card {
+    width: min(780px, 100%);
+    padding: 14px 24px;
+  }
+
+  .card h1 {
+    margin: 8px 0 4px;
+  }
+
+  .card h1 span {
+    font-size: clamp(36px, 6vw, 56px);
+  }
+
+  .card h1 small {
+    font-size: 16px;
+    margin-top: 4px;
+  }
+
+  .hero {
+    gap: 10px;
+  }
+
+  .pick.big {
+    width: 98px;
+    height: 130px;
+  }
+
+  .pick.sm {
+    width: 66px;
+    height: 66px;
+  }
+
+  .lede {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .how {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 16px;
+    max-width: 720px;
+    margin-top: 10px;
+    font-size: 11.5px;
+    line-height: 1.32;
+    text-align: left;
+  }
+
+  .btn {
+    margin-top: 12px;
+    padding: 12px 30px 11px;
+    font-size: 18px;
+  }
+
+  .best {
+    margin-top: 8px;
+  }
+
+  .credit {
+    margin-top: 8px;
+    padding-top: 7px;
+    font-size: 12px;
+  }
+
+  .aka {
+    font-size: 12px;
+  }
+
+  .gh {
+    margin-top: 3px;
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 640px) {
   #hud {
     flex-wrap: wrap;
@@ -518,14 +610,19 @@ kbd {
     padding: 18px 16px 18px;
   }
 
+  .hero {
+    gap: 6px;
+  }
+
   .pick.big {
-    width: 90px;
-    height: 118px;
+    width: 86px;
+    height: 112px;
   }
 
   .pick.sm {
-    width: 60px;
-    height: 60px;
+    width: 44px;
+    height: 44px;
+    border-width: 3px;
   }
 
   .lede {
