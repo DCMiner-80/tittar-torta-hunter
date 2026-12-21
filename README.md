@@ -266,6 +266,6 @@ Sound credits (both CC0 / public domain, from Freesound):
 ## Releases
 
 Releases are on the GitHub Releases page with a downloadable zip of the built
-game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-tortas-hunter/releases
+game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
 Latest release: v1.2.0.

@@ -5,7 +5,7 @@ Last update: v1.2.0 (December 21, 2026)
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-tortas-hunter/releases/tag/v1.2.0
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.2.0
 
 - Engine: plain TypeScript + Canvas 2D, built with Vite. Run with `bun run dev`, build with `bun run build`.
 - Share with friends: `bun run share` (local network) or `bun run friend` (Cloudflare tunnel). No public host. Fixed share link: https://dcminer80.dpdns.org (named Cloudflare tunnel, set up with `bun run tunnel:setup`).
@@ -53,7 +53,7 @@ How to make a new release:
 2. Run `bun run typecheck` and `bun run build`.
 3. Zip `dist/client` to `.tools/tittar-v<version>.zip`.
 4. Commit and push to `main`.
-5. `gh release create v<version> .tools/tittar-v<version>.zip -R DCMiner-80/tittar-tortas-hunter --target main`.
+5. `gh release create v<version> .tools/tittar-v<version>.zip -R DCMiner-80/tittar-torta-hunter --target main`.
 
 ## Ideas / not done yet
 
