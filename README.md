@@ -165,15 +165,20 @@ Safari). No install is needed.
   character never cuts another character off; a line only starts when the
   previous one has finished. Up to two lines wait at a time, and a stroke or
   mute clears the queue (`cancelSpeech`).
-- **Safe space:** THE CL@W OF DE@TH B@RN is a death metal barn (black plank
-  walls, red trim, spiked roof, red pentagram, blood drips, glowing red
-  windows, red "THE CL@W OF DE@TH B@RN" sign, pulsing red glow). It is solid,
-  like a small barn. Touch it and TIT-TAR yells "AHHHH, my safe space! I am the
-  Great TIT-TAR Torta Hunter!" in a deep, natural male voice (`speakDeep`).
-  He then spins his aim around in circles for about 3.5 seconds, the same look
-  he gets when the cursor circles him, while hearts and a death-metal power
-  chord play. His snack timer jumps to 30 seconds (`BARN_HUNT_LIMIT`), so he
-  will not stroke out for 30 seconds instead of the normal 14. The barn can
+- **Safe space:** THE CL@W OF DE@TH B@RN has a death metal barn in each of the
+  four quadrants of the map (one in each corner, off the roads; the roads split
+  the map into quadrants). Each barn is solid (black plank walls, red trim,
+  spiked roof, red pentagram, blood drips, glowing red windows, red "THE CL@W
+  OF DE@TH B@RN" sign, pulsing red glow). Touch a barn and TIT-TAR yells
+  "AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!" in a deep,
+  natural male voice (`speakDeep`). He then spins his aim around in circles for
+  about 3.5 seconds, the same look he gets when the cursor circles him, while
+  hearts and a death-metal power chord play. While the safe space lasts, only
+  TIT-TAR's sounds are heard: the hunt band (`metalBus`), the other voices
+  (`cancelSpeech`, `queueVoiceClip`) and all other sounds (`worldBus`,
+  `setBarnSolo`) are blocked, and they come back when the spin and his line
+  end. His snack timer jumps to 30 seconds (`BARN_HUNT_LIMIT`), so he will not
+  stroke out for 30 seconds instead of the normal 14. The same barn can
   trigger again after 5 seconds.
 
 ## Heavy metal festival
@@ -268,4 +273,6 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.2.0.
+Latest release: v1.3.0. It adds THE CL@W OF DE@TH B@RN barn in each of the
+4 quadrants of the map. Touching a barn blocks all other sounds, so only
+TIT-TAR's sounds are heard while he celebrates.

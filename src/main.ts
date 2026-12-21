@@ -55,6 +55,9 @@ interface Rect {
 }
 
 type Obstacle = Rect & { kind: 'tower' | 'car' | 'tree' | 'barn'; tone: number }
+interface Barn extends Rect {
+  cool: number // pause before this barn can trigger again
+}
 
 type ItemKind = 'cheetos' | 'michelada'
 interface Item {
@@ -213,13 +216,13 @@ let items: Item[] = []
 let tortas: Torta[] = []
 let bacons: Bacon[] = []
 let baconSafeT = 0 // short grace period after touching bacon
-// THE CL@W OF DE@TH B@RN: the death metal barn and TIT-TAR's safe space
-let barn: Rect = { x: 0, y: 0, w: 260, h: 200 }
-let barnCool = 0 // pause before the safe space can trigger again
+// THE CL@W OF DE@TH B@RN: one death metal barn in each quadrant, TIT-TAR's safe space
+let barns: Barn[] = []
 let kingAttack = false // true while TIT-TAR has the King Torta's massive heart attack
 let kingSafeT = 0 // short grace after her heart attack so TIT-TAR can get away
 let barnJoyT = 0 // how long TIT-TAR still spins around happily
 let barnSpin = 0
+let barnSoloHold = 0 // safety cap on the safe-space sound solo (seconds)
 let tacos: Taco[] = []
 let particles: Particle[] = []
 let texts: FloatText[] = []
@@ -339,6 +342,49 @@ function ecgValue(phase: number) {
 
 let ac: AudioContext | null = null
 
+// Sound buses. The hunt band and the rest of the world have their own gain
+// nodes, so when TIT-TAR touches a barn his safe space can silence every other
+// sound at once and leave only his sounds on the speakers.
+let metalBus: GainNode | null = null
+let worldBus: GainNode | null = null
+let outBus: AudioNode | null = null // bus for the sounds made right now; null = speakers
+let barnSolo = false // true while only TIT-TAR's sounds are heard at the barn
+
+function audioOut(): AudioNode {
+  return outBus ?? ac!.destination
+}
+
+function withBus<T>(bus: AudioNode | null, fn: () => T): T {
+  const prev = outBus
+  outBus = bus
+  try {
+    return fn()
+  } finally {
+    outBus = prev
+  }
+}
+
+function ensureBuses() {
+  if (!ac || metalBus) return
+  metalBus = ac.createGain()
+  metalBus.connect(ac.destination)
+  worldBus = ac.createGain()
+  worldBus.connect(ac.destination)
+}
+
+// TIT-TAR touched a barn: block the band and every other sound (barnSolo = true),
+// or let them come back when the safe space ends.
+function setBarnSolo(on: boolean) {
+  barnSolo = on
+  if (!ac || !metalBus || !worldBus) return
+  const t = ac.currentTime
+  const target = on ? 0 : 1
+  for (const bus of [metalBus, worldBus]) {
+    bus.gain.cancelScheduledValues(t)
+    bus.gain.setTargetAtTime(target, t, 0.025)
+  }
+}
+
 function ensureAudio() {
   if (!ac) {
     try {
@@ -348,6 +394,7 @@ function ensureAudio() {
     }
   }
   if (ac && ac.state === 'suspended') void ac.resume()
+  ensureBuses()
   decodeSamples()
   decodeVoiceClips()
 }
@@ -476,7 +523,7 @@ function playSample(buf: AudioBuffer, offset: number, dur: number, gain: number,
   g.gain.setValueAtTime(Math.max(0.0002, gain), t0 + Math.max(0.02, wall - 0.07))
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + wall)
   src.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
   src.start(t0, offset, dur)
 }
 
@@ -492,7 +539,7 @@ function tone(freq: number, freq2: number, dur: number, type: OscillatorType, vo
   g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   o.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
   o.start(t0)
   o.stop(t0 + dur + 0.03)
 }
@@ -515,7 +562,7 @@ function growl(freq: number, freq2: number, dur: number, vol: number, delay = 0,
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   o.connect(f)
   f.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
   o.start(t0)
   o.stop(t0 + dur + 0.05)
   if (wobble > 0) {
@@ -551,7 +598,7 @@ function noiseBurst(dur: number, vol: number, delay = 0, freq = 800, q = 0.9) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   src.connect(f)
   f.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
   src.start(t0)
   src.stop(t0 + dur + 0.03)
 }
@@ -622,7 +669,7 @@ function metalChord(freqs: number[], dur: number, vol: number, chug = false, del
   shaper.connect(lp)
   lp.connect(hp)
   hp.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
 }
 
 type MetalNote = 'E' | 'F' | 'G' | 'A' | 'C' | 'D'
@@ -666,17 +713,19 @@ function metalTick() {
 
 function updateMetal(dt: number) {
   if (!metalOn || phase !== 'playing' || introT > 0) return
-  if (!ac || muted) {
+  if (!ac || muted || barnSolo) {
     metalAcc = 0
     return
   }
   metalAcc += dt
   let guard = 0
-  while (metalAcc >= METAL_STEP && guard < 6) {
-    metalAcc -= METAL_STEP
-    metalTick()
-    guard++
-  }
+  withBus(metalBus, () => {
+    while (metalAcc >= METAL_STEP && guard < 6) {
+      metalAcc -= METAL_STEP
+      metalTick()
+      guard++
+    }
+  })
 }
 
 // ---------- title screen band: NES-style chiptune (Mega Man 2 sound) ----------
@@ -732,7 +781,7 @@ function chipPulse(freq: number, dur: number, vol: number, duty: number, delay =
   g.gain.setValueAtTime(peak, t0 + Math.max(0.012, dur * 0.72))
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   o.connect(g)
-  g.connect(ac.destination)
+  g.connect(audioOut())
   o.start(t0)
   o.stop(t0 + dur + 0.02)
 }
@@ -824,8 +873,11 @@ const sfx = {
   },
   splat: () => tone(150, 60, 0.1, 'sawtooth', 0.06),
   deny: () => {
-    tone(220, 150, 0.14, 'square', 0.06)
-    tone(180, 120, 0.16, 'square', 0.06, 0.12)
+    if (barnSolo) return // a Torta's reply: silent during TIT-TAR's safe space
+    withBus(worldBus, () => {
+      tone(220, 150, 0.14, 'square', 0.06)
+      tone(180, 120, 0.16, 'square', 0.06, 0.12)
+    })
   },
   catchTorta: () => {
     ;[523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.16, i * 0.09))
@@ -845,8 +897,11 @@ const sfx = {
   },
   // A bacon slice is shot: pop, then the Tortas' excited pig grunts and burps.
   baconPop: () => {
-    tone(150, 55, 0.14, 'sawtooth', 0.09)
-    tone(660, 1040, 0.1, 'triangle', 0.12, 0.02)
+    if (barnSolo) return
+    withBus(worldBus, () => {
+      tone(150, 55, 0.14, 'sawtooth', 0.09)
+      tone(660, 1040, 0.1, 'triangle', 0.12, 0.02)
+    })
   },
   // Safe space: a grim death-metal power chord, then a happy sparkle.
   safeSpace: () => {
@@ -857,26 +912,29 @@ const sfx = {
     tone(1320, 1760, 0.22, 'triangle', 0.12, 0.68)
   },
   excited: () => {
-    // Real recordings first: pig oinks from a farm recording and a real burp.
-    if (samples.oink && samples.burp) {
-      playSample(samples.oink, 0.04, 0.64, 1.35, 1.06, 0) // oink
-      playSample(samples.oink, 2.34, 0.84, 1.25, 1.0, 0.66) // oink (deeper)
-      playSample(samples.burp, 0.0, 0.98, 1.0, 0.88, 1.5) // buuurp
-      playSample(samples.oink, 0.86, 0.3, 1.25, 1.18, 2.52) // quick oink
-      playSample(samples.burp, 0.0, 0.5, 0.85, 0.8, 2.86) // short burp
-      return
-    }
-    // Fallback synth: oink oink ... buuurp ... oink, burp
-    growl(215, 120, 0.11, 0.16, 0, 38)
-    noiseBurst(0.09, 0.07, 0, 900)
-    growl(255, 130, 0.13, 0.16, 0.16, 44)
-    noiseBurst(0.09, 0.07, 0.16, 950)
-    growl(120, 60, 0.5, 0.2, 0.38, 24)
-    noiseBurst(0.42, 0.09, 0.4, 320, 0.7)
-    growl(235, 125, 0.11, 0.13, 1.02, 40)
-    noiseBurst(0.08, 0.06, 1.02, 900)
-    growl(112, 58, 0.38, 0.17, 1.2, 26)
-    noiseBurst(0.32, 0.08, 1.22, 300, 0.7)
+    if (barnSolo) return // Torta oinks and burps: silent during TIT-TAR's safe space
+    withBus(worldBus, () => {
+      // Real recordings first: pig oinks from a farm recording and a real burp.
+      if (samples.oink && samples.burp) {
+        playSample(samples.oink, 0.04, 0.64, 1.35, 1.06, 0) // oink
+        playSample(samples.oink, 2.34, 0.84, 1.25, 1.0, 0.66) // oink (deeper)
+        playSample(samples.burp, 0.0, 0.98, 1.0, 0.88, 1.5) // buuurp
+        playSample(samples.oink, 0.86, 0.3, 1.25, 1.18, 2.52) // quick oink
+        playSample(samples.burp, 0.0, 0.5, 0.85, 0.8, 2.86) // short burp
+        return
+      }
+      // Fallback synth: oink oink ... buuurp ... oink, burp
+      growl(215, 120, 0.11, 0.16, 0, 38)
+      noiseBurst(0.09, 0.07, 0, 900)
+      growl(255, 130, 0.13, 0.16, 0.16, 44)
+      noiseBurst(0.09, 0.07, 0.16, 950)
+      growl(120, 60, 0.5, 0.2, 0.38, 24)
+      noiseBurst(0.42, 0.09, 0.4, 320, 0.7)
+      growl(235, 125, 0.11, 0.13, 1.02, 40)
+      noiseBurst(0.08, 0.06, 1.02, 900)
+      growl(112, 58, 0.38, 0.17, 1.2, 26)
+      noiseBurst(0.32, 0.08, 1.22, 300, 0.7)
+    })
   },
 }
 
@@ -892,11 +950,13 @@ function resetWorld() {
   tortas = []
   bacons = []
   baconSafeT = 0
-  barnCool = 0
+  barns = []
   kingAttack = false
   kingSafeT = 0
   barnJoyT = 0
   barnSpin = 0
+  barnSoloHold = 0
+  setBarnSolo(false)
   inv.cheetos = 0
   inv.michelada = 0
   score = 0
@@ -947,6 +1007,38 @@ function resetWorld() {
     return false
   }
 
+  // THE CL@W OF DE@TH B@RN: one death metal barn in each of the 4 quadrants.
+  // The roads split the map into four quadrants. Place the barns first so the
+  // other obstacles keep clear of them.
+  const BARN_W = 260
+  const BARN_H = 200
+  const quadrants: Rect[] = [
+    { x: 0, y: 0, w: WORLD_W / 2 - ROAD / 2, h: WORLD_H / 2 - ROAD / 2 },
+    { x: WORLD_W / 2 + ROAD / 2, y: 0, w: WORLD_W / 2 - ROAD / 2, h: WORLD_H / 2 - ROAD / 2 },
+    { x: 0, y: WORLD_H / 2 + ROAD / 2, w: WORLD_W / 2 - ROAD / 2, h: WORLD_H / 2 - ROAD / 2 },
+    { x: WORLD_W / 2 + ROAD / 2, y: WORLD_H / 2 + ROAD / 2, w: WORLD_W / 2 - ROAD / 2, h: WORLD_H / 2 - ROAD / 2 },
+  ]
+  const barnEdge = 54 // keep the barn, its roof spikes and its glow inside the quadrant
+  for (const q of quadrants) {
+    let spot: Rect | null = null
+    const x0 = q.x + barnEdge
+    const x1 = q.x + q.w - barnEdge - BARN_W
+    const y0 = q.y + barnEdge
+    const y1 = q.y + q.h - barnEdge - BARN_H
+    for (let tries = 0; tries < 900; tries++) {
+      const r: Rect = { x: x0 + rng() * (x1 - x0), y: y0 + rng() * (y1 - y0), w: BARN_W, h: BARN_H }
+      if (blocked(r, 30)) continue
+      if (Math.hypot(r.x + BARN_W / 2 - player.x, r.y + BARN_H / 2 - player.y) < 520) continue
+      if (barns.some((o) => rectsOverlap(r, o, 90))) continue
+      spot = r
+      break
+    }
+    if (!spot) spot = { x: q.x + (q.w - BARN_W) / 2, y: q.y + (q.h - BARN_H) / 2, w: BARN_W, h: BARN_H }
+    const b: Barn = { ...spot, cool: 0 }
+    barns.push(b)
+    obstacles.push({ x: b.x, y: b.y, w: b.w, h: b.h, kind: 'barn', tone: 0 })
+  }
+
   for (let i = 0; i < 12; i++) {
     tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
   }
@@ -957,20 +1049,6 @@ function resetWorld() {
   for (let i = 0; i < 20; i++) {
     tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
   }
-
-  // THE CL@W OF DE@TH B@RN: the death metal barn, placed on a free spot.
-  barn = { x: WORLD_W / 2 - 130, y: 180, w: 260, h: 200 }
-  for (let tries = 0; tries < 900; tries++) {
-    const bx = 140 + rng() * (WORLD_W - 280 - 260)
-    const by = 140 + rng() * (WORLD_H - 280 - 200)
-    const r: Rect = { x: bx, y: by, w: 260, h: 200 }
-    if (blocked(r, 30)) continue
-    if (Math.hypot(bx + 130 - player.x, by + 100 - player.y) < 520) continue
-    if (obstacles.some((o) => rectsOverlap(r, o, 70))) continue
-    barn = r
-    break
-  }
-  obstacles.push({ ...barn, kind: 'barn', tone: 0 })
 
   // Tortas: far from TIT-TAR, spread out from each other, never inside a tower.
   const tortaSpots: { x: number; y: number }[] = []
@@ -1130,7 +1208,7 @@ function speakTitTar(text: string) {
 
 // A Torta's recorded line. If the file is missing, the browser voice speaks it.
 function speakTorta(t: Torta, suffix: string, text: string, maxQueued = 2) {
-  if (muted || bubblesMuted) return
+  if (muted || bubblesMuted || barnSolo) return
   if (queueVoiceClip(`${t.voiceKey}-${suffix}`, maxQueued)) return
   bubbleSpeak(text, t.voicePitch, t.voiceRate)
 }
@@ -1306,6 +1384,7 @@ const voiceWaiters: string[] = []
 
 function queueVoiceClip(id: string, maxQueued: number): boolean {
   if (muted || !ac) return false
+  if (barnSolo && !id.startsWith('tit-')) return true // safe space: other voices are blocked
   if (!rawVoiceClips[id] && !voiceClips[id]) return false // no file: use the browser voice
   if (voiceBusy) {
     if (voiceQueued >= maxQueued) return true // queue full: skip this line
@@ -1330,7 +1409,9 @@ async function playVoiceClip(id: string, nonce: number) {
   const gain = ac.createGain()
   gain.gain.value = 1 // same loudness as the browser voice
   src.connect(gain)
-  gain.connect(ac.destination)
+  // TIT-TAR's lines stay on the speakers; other voices go through the world
+  // bus so a safe-space solo can silence them at once.
+  gain.connect(id.startsWith('tit-') ? ac.destination : worldBus ?? ac.destination)
   voiceSrc = src
   src.onended = () => finishVoiceClip(nonce)
   src.start()
@@ -1396,7 +1477,7 @@ function cancelSpeech() {
 
 // Queue every excited Torta's mating call one after another in her own voice.
 function speakExcited() {
-  if (muted || bubblesMuted) return
+  if (muted || bubblesMuted || barnSolo) return
   try {
     let synthReady = false
     let synth: SpeechSynthesis | null = null
@@ -1449,7 +1530,8 @@ function update(dt: number) {
   updateChip(dt)
   if (phase !== 'playing') return
 
-  if (barnCool > 0) barnCool -= dt
+  for (const b of barns) if (b.cool > 0) b.cool -= dt
+  if (barnSoloHold > 0) barnSoloHold -= dt
   if (kingSafeT > 0) kingSafeT -= dt
   updateMetal(dt)
 
@@ -1511,11 +1593,17 @@ function update(dt: number) {
   player.y += my * moveSpeed * dt
   resolveObstacles(player, player.r)
 
-  // --- THE CL@W OF DE@TH B@RN: touching it makes TIT-TAR happy ---
-  if (barnCool <= 0 && episodeT <= 0 && winIn <= 0) {
-    const bx = clamp(player.x, barn.x, barn.x + barn.w)
-    const by = clamp(player.y, barn.y, barn.y + barn.h)
-    if (Math.hypot(player.x - bx, player.y - by) < player.r + 12) touchBarn()
+  // --- THE CL@W OF DE@TH B@RN: touching any barn makes TIT-TAR happy ---
+  if (episodeT <= 0 && winIn <= 0) {
+    for (const b of barns) {
+      if (b.cool > 0) continue
+      const bx = clamp(player.x, b.x, b.x + b.w)
+      const by = clamp(player.y, b.y, b.y + b.h)
+      if (Math.hypot(player.x - bx, player.y - by) < player.r + 12) {
+        touchBarn(b)
+        break
+      }
+    }
   }
 
   // --- aim and fire ---
@@ -1538,6 +1626,9 @@ function update(dt: number) {
     }
     if (barnJoyT <= 0) barnSpin = 0
   }
+  // End the safe-space solo when the joy spin is over and TIT-TAR's voice is done
+  // (or at the safety cap), then the other sounds come back.
+  if (barnSolo && barnJoyT <= 0 && (barnSoloHold <= 0 || (!voiceBusy && speechQueue <= 0))) setBarnSolo(false)
   player.cool -= dt
   const wantFire = episodeT <= 0 && (mouse.down || keys.has('Space') || (touch.id >= 0 && autoTarget !== null))
   if (wantFire && player.cool <= 0) shoot()
@@ -1723,6 +1814,7 @@ function update(dt: number) {
 function finishRun() {
   phase = 'won'
   metalOn = false
+  setBarnSolo(false)
   episodeT = 0
   kingAttack = false
   app.classList.remove('quake')
@@ -2495,8 +2587,7 @@ function drawBacon(ctx: CanvasRenderingContext2D, b: Bacon) {
   ctx.restore()
 }
 
-function drawBarn(ctx: CanvasRenderingContext2D, time: number) {
-  const b = barn
+function drawBarn(ctx: CanvasRenderingContext2D, b: Rect, time: number) {
   const cx = b.x + b.w / 2
   const wallTop = b.y + 76
   const wallH = b.h - 76
@@ -2767,16 +2858,19 @@ function drawLighting(ctx: CanvasRenderingContext2D, left: number, top: number, 
   w.addColorStop(1, 'rgba(255,190,110,0)')
   ctx.fillStyle = w
   ctx.fillRect(player.x - 320, player.y - 320, 640, 640)
-  // pulsing red glow around THE CL@W OF DE@TH B@RN
-  const bx = barn.x + barn.w / 2
-  const by = barn.y + barn.h * 0.55
+  // pulsing red glow around each THE CL@W OF DE@TH B@RN
   const br = 340
   const pv = 0.15 + Math.sin(animTime * 3.2) * 0.05
-  const bg = ctx.createRadialGradient(bx, by, 20, bx, by, br)
-  bg.addColorStop(0, `rgba(255,30,50,${pv.toFixed(3)})`)
-  bg.addColorStop(1, 'rgba(255,30,50,0)')
-  ctx.fillStyle = bg
-  ctx.fillRect(bx - br, by - br, br * 2, br * 2)
+  for (const b of barns) {
+    const bx = b.x + b.w / 2
+    const by = b.y + b.h * 0.55
+    if (bx + br < left || bx - br > right || by + br < top || by - br > bottom) continue
+    const bg = ctx.createRadialGradient(bx, by, 20, bx, by, br)
+    bg.addColorStop(0, `rgba(255,30,50,${pv.toFixed(3)})`)
+    bg.addColorStop(1, 'rgba(255,30,50,0)')
+    ctx.fillStyle = bg
+    ctx.fillRect(bx - br, by - br, br * 2, br * 2)
+  }
   ctx.restore()
 }
 
@@ -2934,7 +3028,7 @@ function renderTitle() {
         <div><b class="warn">KING TORTA:</b> the starving King Torta says "${KING_LINE}". Get close and she gives TIT-TAR a massive heart attack for ${KING_STROKE_TIME} seconds! Keep your distance and shoot her with a taco.</div>
         <div><b class="warn">TORTA POUNDER:</b> the seventh Torta pounds the festival in a white crop top, tight jeans and a blue frame. She teases in her own Latina voice: "${POUNDER_LINES[0]}". Catch her like any other Torta: carry both snacks and hit her with a taco.</div>
         <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
-        <div><b class="warn">Safe space:</b> find THE CL@W OF DE@TH B@RN. Touch it and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${BARN_HUNT_LIMIT} seconds instead of ${HUNT_LIMIT}.</div>
+        <div><b class="warn">Safe space:</b> THE CL@W OF DE@TH B@RN has a barn in each of the 4 quadrants of the map. Touch one and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${BARN_HUNT_LIMIT} seconds instead of ${HUNT_LIMIT}. While he celebrates, only TIT-TAR's sounds are heard and every other sound stops.</div>
         <div>On a phone: drag to move, TIT-TAR aims and shoots by himself</div>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
@@ -3201,13 +3295,17 @@ function speakDeep(text: string) {
   }
 }
 
-// TIT-TAR touched THE CL@W OF DE@TH B@RN: he yells his line, spins happily,
-// and the snack timer jumps to 30 seconds so he will not stroke out for a while.
-function touchBarn() {
-  barnCool = 5
+// TIT-TAR touched one of THE CL@W OF DE@TH B@RN barns: he yells his line, spins
+// happily, the snack timer jumps to 30 seconds, and every other sound is blocked
+// so only his sounds are heard.
+function touchBarn(b: Barn) {
+  b.cool = 5
   barnJoyT = 3.6
   barnSpin = 0
+  barnSoloHold = 8
   huntT = BARN_HUNT_LIMIT
+  cancelSpeech() // stop every other voice at once
+  setBarnSolo(true) // silence the band, the Tortas and all other sounds
   spawnParticles(player.x, player.y - 34, ['#ff2d55', '#ff6b9d', '#ffd34d', '#ffffff'], 24, 230, true)
   addText(player.x, player.y - 132, 'AHHHH MY SAFE SPACE!', '#ff6b9d')
   sfx.safeSpace()
@@ -3363,8 +3461,10 @@ function render() {
     drawObstacle(ctx, o, animTime)
   }
   ctx.restore()
-  if (barn.x < right + 40 && barn.x + barn.w > left - 40 && barn.y < bottom + 60 && barn.y + barn.h > top - 40) {
-    drawBarn(ctx, animTime)
+  for (const b of barns) {
+    if (b.x < right + 40 && b.x + b.w > left - 40 && b.y < bottom + 60 && b.y + b.h > top - 40) {
+      drawBarn(ctx, b, animTime)
+    }
   }
   for (const b of bacons) {
     if (b.x < left - 90 || b.x > right + 90 || b.y < top - 90 || b.y > bottom + 90) continue
@@ -3617,8 +3717,20 @@ async function boot() {
       get bacons() {
         return bacons
       },
+      get barns() {
+        return barns
+      },
       get barn() {
-        return barn
+        return barns[0]
+      },
+      get barnSolo() {
+        return barnSolo
+      },
+      get buses() {
+        return {
+          metal: metalBus ? metalBus.gain.value : -1,
+          world: worldBus ? worldBus.gain.value : -1,
+        }
       },
       get obstacles() {
         return obstacles

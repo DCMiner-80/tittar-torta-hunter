@@ -1,11 +1,11 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v1.2.0 (December 21, 2026)
+Last update: v1.3.0 (December 21, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.2.0
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.3.0
 
 - Engine: plain TypeScript + Canvas 2D, built with Vite. Run with `bun run dev`, build with `bun run build`.
 - Share with friends: `bun run share` (local network) or `bun run friend` (Cloudflare tunnel). No public host. Fixed share link: https://dcminer80.dpdns.org (named Cloudflare tunnel, set up with `bun run tunnel:setup`).
@@ -19,7 +19,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 - **Snacks** — Flamin' Hot Cheetos and Micheladas give points and time.
 - **Tacos** — TIT-TAR shoots tacos at the Tortas.
 - **Hunt timer** — 14 seconds per hunt, 5 seconds to stroke a caught Torta.
-- **THE CL@W OF DE@TH B@RN** — death metal barn. Touch it and TIT-TAR says "AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!", spins about 3.6 seconds, and the snack timer jumps to 30 seconds.
+- **THE CL@W OF DE@TH B@RN** — a death metal barn in each of the 4 quadrants of the map. Touch a barn and TIT-TAR says "AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!", spins about 3.6 seconds, and the snack timer jumps to 30 seconds. During the safe space only TIT-TAR's sounds are heard: the metal band, the Torta voices, pig oinks/burps and the other sounds are blocked.
 - **Background** — metal festival with 12 speaker towers, 10 moving bacon slices, and a synth metal band (blast beat, cymbals, guitar) at `METAL_GAIN = 0.14`.
 - **Title screen** — rules and goals only, plus the title card: "Created By Developer: Doug Cimini", "a.k.a. ~Z3r0~Divisi0n~3rr0r~", repo link and GitHub icon.
 - **Title music** — original Mega Man 2 style chiptune loop (`CHIP_GAIN = 0.0315`), kept at the old hunt music loudness. Starts on the first click or key on the title screen; pressing START directly skips it.
@@ -47,6 +47,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v1.1.1 | Dec 20, 2026 | Recorded Chrome voice clips so every browser sounds the same |
 | v1.1.2 | Dec 20, 2026 | Mega Man 2 style title tune; in-game music twice as loud |
 | v1.2.0 | Dec 21, 2026 | KING TORTA and TORTA POUNDER; game renamed to TIT-TAR THE TORTA HUNTER; title screen and compact title card fixes; fixed share link https://dcminer80.dpdns.org |
+| v1.3.0 | Dec 21, 2026 | THE CL@W OF DE@TH B@RN barn in each of the 4 quadrants; touching a barn blocks all other sounds so only TIT-TAR's sounds are heard |
 
 How to make a new release:
 1. Bump the version in `package.json`.
