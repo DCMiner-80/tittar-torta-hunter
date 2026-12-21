@@ -189,7 +189,9 @@ Safari). No install is needed.
   coloured amp lights down the sides. Like cars and trees, they block tacos
   and movement (`drawObstacle`, `kind: 'tower'`).
 - **Background:** the whole map is one big heavy metal festival. The central plaza
-  is a mosh pit painted with "HEAVY METAL FESTIVAL" and "MOSH PIT", with fans
+  is a mosh pit painted with "HEAVY METAL FESTIVAL" curved along the top of the
+  circle (so every letter fits inside the pit and stays clear of TIT-TAR at the
+  start) and "MOSH PIT" at the bottom, with fans
   throwing the devil horns around it. Across the map there are groups of fans,
   black and red banner poles, pulsing speaker stacks, black and red striped
   tents, and flickering torches. All of it is background art and never blocks
@@ -273,6 +275,8 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.3.0. It adds THE CL@W OF DE@TH B@RN barn in each of the
-4 quadrants of the map. Touching a barn blocks all other sounds, so only
-TIT-TAR's sounds are heard while he celebrates.
+Latest release: v1.3.1. The plaza lettering "HEAVY METAL FESTIVAL" now
+follows the top curve of the mosh pit, so all of it fits inside the circle and
+can be read, and "MOSH PIT" is brighter. This release also has v1.3.0: THE
+CL@W OF DE@TH B@RN barn in each of the 4 quadrants of the map, and the
+safe-space sound block where only TIT-TAR's sounds are heard.

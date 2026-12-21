@@ -2118,11 +2118,37 @@ function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, 
     ctx.fillRect(px - PLAZA_R, py - PLAZA_R, PLAZA_R * 2, PLAZA_R * 2)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.font = '900 32px "Arial Black", Impact, sans-serif'
-    ctx.fillStyle = 'rgba(168,16,29,0.65)'
-    ctx.fillText('HEAVY METAL FESTIVAL', px, py - PLAZA_R * 0.58)
-    ctx.font = '900 26px "Arial Black", Impact, sans-serif'
-    ctx.fillStyle = 'rgba(255,45,61,0.5)'
+    // The festival name follows the top curve of the pit, so every letter fits
+    // inside the circle and stays clear of TIT-TAR at the start.
+    const arcText = (text: string, radius: number, size: number, color: string) => {
+      ctx.font = `900 ${size}px "Arial Black", Impact, sans-serif`
+      const widths = [...text].map((ch) => ctx.measureText(ch).width)
+      const space = size * 0.34
+      const total = widths.reduce((a, b) => a + b, 0) + space * (text.length - 1)
+      ctx.fillStyle = color
+      ctx.strokeStyle = 'rgba(16,6,10,0.85)'
+      ctx.lineWidth = Math.max(3, size * 0.16)
+      let s = -total / 2
+      for (let i = 0; i < text.length; i++) {
+        const w = widths[i]
+        const a = (s + w / 2) / radius // angle from the top of the circle
+        if (text[i] !== ' ') {
+          ctx.save()
+          ctx.translate(px + Math.sin(a) * radius, py - Math.cos(a) * radius)
+          ctx.rotate(a)
+          ctx.strokeText(text[i], 0, 0)
+          ctx.fillText(text[i], 0, 0)
+          ctx.restore()
+        }
+        s += w + space
+      }
+    }
+    arcText('HEAVY METAL FESTIVAL', PLAZA_R - 48, 22, 'rgba(255,120,60,0.92)')
+    ctx.font = '900 28px "Arial Black", Impact, sans-serif'
+    ctx.fillStyle = 'rgba(255,211,77,0.85)'
+    ctx.strokeStyle = 'rgba(16,6,10,0.85)'
+    ctx.lineWidth = 4.5
+    ctx.strokeText('MOSH PIT', px, py + PLAZA_R * 0.62)
     ctx.fillText('MOSH PIT', px, py + PLAZA_R * 0.62)
     ctx.restore()
     // crowd moshing around the pit ring

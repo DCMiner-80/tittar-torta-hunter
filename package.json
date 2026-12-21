@@ -1,7 +1,7 @@
 {
   "name": "tittar-torta-hunter",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "TIT-TAR THE TORTA HUNTER: a top-down 2D taco shooter for the browser. Hunt seven Tortas, including the King Torta and the Torta Pounder, in the heavy metal concert festival, grab Flamin' Hot Cheetos and Micheladas, dodge the moving bacon, and catch all seven to win.",
   "type": "module",
   "scripts": {
