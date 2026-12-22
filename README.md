@@ -400,7 +400,8 @@ Safari). No install is needed.
   Chrome for these four, so they were made with the Microsoft Edge neural voice
   `en-GB-OliverNeural` through `edge-tts`, pitched down (pitch -25 to -34 Hz) to
   sound like TIT-TAR. They were re-encoded to 44.1 kHz mono 64 kbps MP3, the same
-  format as the other 111 clips, so iPhone Safari decodes all 115 clips alike.
+  format as the other 111 clips, so Safari and Chrome on iPhone decode all 115
+  clips alike.
   If a clip is missing, the browser voice fallback still works. To record them
   again on Chrome when Google voices load, run
   `python scripts/record-voices.py --only tit-low,tit-catch,tit-stroke,tit-win`
@@ -411,8 +412,10 @@ Safari). No install is needed.
   a deep male voice (`pickVoice`, `deepUtterance`). Other browsers and
   computers have different built-in voices, so that fallback can sound
   different; the recorded files do not.
-- **Phone voice fixes:** iPhone Safari can fail or crash when many clips
-  decode at once, so the game decodes voice clips one at a time and moves the
+- **Phone voice fixes:** iPhone browsers, such as Safari and Chrome (Chrome on
+  iPhone runs on Apple's WebKit engine, the same engine as Safari), can fail or
+  crash when many clips decode at once, so the game decodes voice clips one at
+  a time and moves the
   line it needs next to the front of the queue. If Web Audio cannot decode a
   clip, the game plays the mp3 in an Audio element instead. If the phone locks
   or you switch apps, the game starts a fresh audio context on the next tap,
@@ -472,8 +475,9 @@ This release also includes all the v1.6.0 features listed below.
 
 - **Phone FIRE button:** dragging on the screen only moves TIT-TAR. He shoots
   on a phone only while the 🌮 FIRE button is held.
-- **iPhone voices:** voice clips decode one at a time (iPhone Safari can fail or
-  crash when 115 clips decode at once). If a clip cannot decode, it plays in an
+- **iPhone voices:** voice clips decode one at a time (iPhone browsers such as
+  Safari and Chrome can fail or crash when 115 clips decode at once). If a clip
+  cannot decode, it plays in an
   Audio element. The audio system restarts after the phone locks or another app
   takes over. The 4 TIT-TAR clips are re-encoded to the same MP3 format as the
   other 111 clips. Service worker cache: `tittar-shell-v4`.

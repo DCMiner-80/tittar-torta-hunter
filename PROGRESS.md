@@ -85,7 +85,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 ## v2.0.0 fixes (released)
 
 - **Phone drag no longer shoots:** `wantFire` in `src/main.ts` no longer includes `(touch.id >= 0 && autoTarget !== null)`. Dragging on the canvas only moves TIT-TAR. The FIRE button (`fireHeld`) still aims at the nearest snack/Torta and shoots. Added `-webkit-user-select`, `-webkit-touch-callout` and tap-highlight rules for `#fire`, plus `contextmenu` prevention.
-- **iPhone voice fixes:** "some voices do not work properly" on iPhone 15 Pro Max. Causes: 115 parallel `decodeAudioData` calls on the first tap, MPEG-2 24 kHz 48 kbps clips for the 4 TIT-TAR lines, no fallback when a decode failed, and an `AudioContext` left suspended/interrupted/silent after lock or app switch. Fixes:
+- **iPhone voice fixes:** "some voices do not work properly" on iPhone 15 Pro Max (the user plays in Chrome on iPhone; Chrome on iPhone runs on Apple's WebKit engine, the same engine as Safari). Causes: 115 parallel `decodeAudioData` calls on the first tap, MPEG-2 24 kHz 48 kbps clips for the 4 TIT-TAR lines, no fallback when a decode failed, and an `AudioContext` left suspended/interrupted/silent after lock or app switch. Fixes:
   - Voice clips decode one at a time with a single queue, the needed line jumps to the front, and the 2 pig/burp samples do not decode twice (`samplePending`).
   - Re-encoded `tit-low.mp3`, `tit-catch.mp3`, `tit-stroke.mp3`, `tit-win.mp3` with ffmpeg/libmp3lame to MPEG-1 Layer III, 44.1 kHz mono 64 kbps (same as the other 111 clips).
   - If decode fails (or returns nothing within 4 s), `playVoiceElement` plays `/audio/voice/<id>.mp3` with an `Audio` element; a safety timer frees the voice queue if `onended` is lost.
