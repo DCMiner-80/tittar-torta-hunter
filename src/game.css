@@ -1662,6 +1662,209 @@ kbd {
   }
 }
 
+/* Sideways play in portrait-locked in-app browsers (Facebook, Messenger):
+   the app is turned 90 degrees so the game fills the phone held sideways. */
+#app.sideways {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: 50% 50%;
+}
+
+#app.sideways.playing #rotate-hint {
+  display: block;
+  animation: sideHint 4.5s ease forwards;
+}
+
+@keyframes sideHint {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  99% {
+    opacity: 0;
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+#app.sideways #tutorial {
+  top: 78px;
+}
+
+/* Cards that open while the game is turned sideways (pause, win) fit the
+   956x440 play area of the rotated app. */
+#app.sideways #overlay {
+  padding: 6px 12px;
+  align-items: center;
+}
+
+#app.sideways .card {
+  width: min(920px, 100%);
+  padding: 8px 18px 9px;
+  border-width: 2px;
+  border-radius: 18px;
+}
+
+#app.sideways .card h1 {
+  margin: 2px 0 2px;
+}
+
+#app.sideways .card h1 span {
+  font-size: 34px;
+  text-shadow: 0 3px 0 #a3361e, 0 0 18px rgba(255, 150, 40, 0.45);
+}
+
+#app.sideways .card h1 small {
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+#app.sideways .lede {
+  margin: 3px auto 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+#app.sideways .btn {
+  margin-top: 6px;
+  padding: 8px 22px 7px;
+  font-size: 15px;
+  box-shadow: 0 4px 0 #b3541a, 0 8px 18px rgba(255, 150, 40, 0.3);
+}
+
+#app.sideways .btn-alt {
+  font-size: 13px;
+  padding: 8px 18px 7px;
+  box-shadow: 0 4px 0 #241531, 0 8px 18px rgba(0, 0, 0, 0.3);
+}
+
+#app.sideways .win-btns {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Pause card sideways: title, text and buttons on the left; sound and keys on the right. */
+#app.sideways .pause-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  grid-template-areas:
+    'title opts'
+    'lede opts'
+    'khead krows'
+    'note krows'
+    'btns krows';
+  column-gap: 24px;
+  align-items: start;
+}
+
+#app.sideways .pause-card > h1 {
+  grid-area: title;
+  align-self: center;
+}
+
+#app.sideways .pause-card > .lede {
+  grid-area: lede;
+  align-self: center;
+}
+
+#app.sideways .pause-card > .opts:not(.keys) {
+  grid-area: opts;
+  margin-top: 2px;
+  width: 100%;
+  max-width: none;
+  gap: 5px;
+}
+
+#app.sideways .pause-card > .table-title {
+  grid-area: khead;
+  margin: 8px 0 2px;
+  font-size: 13px;
+}
+
+#app.sideways .pause-card > .opts.keys {
+  grid-area: krows;
+  margin-top: 0;
+  width: 100%;
+  max-width: none;
+  gap: 4px;
+  align-self: center;
+}
+
+#app.sideways .pause-card > .medal-note {
+  grid-area: note;
+  margin-top: 2px;
+  font-size: 9.5px;
+}
+
+#app.sideways .pause-card > .win-btns {
+  grid-area: btns;
+  margin-top: 10px;
+  gap: 6px;
+}
+
+#app.sideways .pause-card .opt {
+  grid-template-columns: 96px 1fr 38px;
+  gap: 8px;
+  font-size: 11px;
+}
+
+#app.sideways .pause-card .opt.check {
+  grid-template-columns: 20px 1fr;
+}
+
+#app.sideways .pause-card .opt.key {
+  grid-template-columns: 1fr auto;
+}
+
+#app.sideways .pause-card .opt input[type='range'] {
+  height: 20px;
+}
+
+#app.sideways .pause-card .opt b {
+  font-size: 10.5px;
+}
+
+#app.sideways .pause-card .key-btn {
+  min-width: 88px;
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+#app.sideways .win-card .win-faces {
+  margin-top: 6px;
+  gap: 5px;
+}
+
+#app.sideways .win-card .rows {
+  margin: 6px 0 2px;
+  gap: 5px;
+}
+
+#app.sideways .win-card .rows div {
+  padding: 4px 10px;
+  font-size: 9.5px;
+  border-radius: 10px;
+}
+
+#app.sideways .win-card .rows b {
+  font-size: 15px;
+  margin-top: 1px;
+}
+
+#app.sideways .win-card .table-title {
+  margin-top: 8px;
+}
+
+#app.sideways .win-card .score-table td {
+  padding: 2px 5px;
+}
+
 /* Upright phone: one compact card with the rules in two columns. */
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 520px) {
   #overlay {

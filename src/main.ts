@@ -420,6 +420,11 @@ const view = { w: 1, h: 1, dpr: 1, zoom: 1 }
 const keys = new Set<string>()
 const mouse = { x: 0, y: 0, down: false }
 const touch = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 }
+// In-app browsers such as Facebook and Messenger on a phone can keep the page
+// in portrait when the phone turns. In those apps the game turns its own
+// screen 90 degrees for play so it still fills the phone held sideways.
+let sideways = false
+const IN_APP_UA = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|; wv\)/i
 let animTime = 0
 let muted = false
 let speechQueue = 0 // lines waiting to be spoken; nobody gets cut off
@@ -5306,7 +5311,7 @@ function renderScores() {
 // Pause card: shown over the frozen hunt.
 function renderPause() {
   overlayEl.innerHTML = `
-    <div class="card">
+    <div class="card pause-card">
       <h1><span>PAUSED</span></h1>
       <p class="lede">Take a breath. The Tortas wait for you.</p>
       ${optionsHtml()}
@@ -5386,6 +5391,7 @@ function toTitle() {
   powersEl.innerHTML = ''
   lastHud.combo = -1
   lastHud.powers = '-'
+  resize() // back to the upright title in portrait-locked in-app browsers
   try {
     void ac?.resume()
   } catch {
@@ -5942,6 +5948,7 @@ function startRun() {
   hudEl.classList.add('on')
   hudEl.classList.add('intro')
   app.classList.add('playing')
+  resize() // may turn the game sideways in a portrait-locked in-app browser
   applyVolumes()
   // Start the sound first, while the click still counts as a user action.
   try {
@@ -6024,6 +6031,7 @@ function startTutorial() {
   hudEl.classList.add('on')
   hudEl.classList.remove('intro')
   app.classList.add('playing')
+  resize() // may turn the game sideways in a portrait-locked in-app browser
   applyVolumes()
   try {
     window.speechSynthesis?.resume()
@@ -6131,13 +6139,21 @@ document.addEventListener('visibilitychange', () => {
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
+// Pointer position in game pixels. In sideways mode the app is rotated 90 degrees
+// clockwise inside the upright window, so the window axes swap.
+function pointerPos(e: PointerEvent) {
+  if (sideways) return { x: e.clientY, y: view.h - e.clientX }
+  return { x: e.clientX, y: e.clientY }
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   if (phase !== 'playing') return
   ensureAudio()
+  const p = pointerPos(e)
   if (e.pointerType === 'touch') {
     touch.id = e.pointerId
-    touch.sx = e.clientX
-    touch.sy = e.clientY
+    touch.sx = p.x
+    touch.sy = p.y
     touch.dx = 0
     touch.dy = 0
     try {
@@ -6146,22 +6162,23 @@ canvas.addEventListener('pointerdown', (e) => {
       // ignore
     }
   } else if (e.button === 0) {
-    mouse.x = e.clientX
-    mouse.y = e.clientY
+    mouse.x = p.x
+    mouse.y = p.y
     mouse.down = true
   }
 })
 
 canvas.addEventListener('pointermove', (e) => {
+  const p = pointerPos(e)
   if (e.pointerType === 'touch') {
     if (e.pointerId !== touch.id) return
-    let dx = e.clientX - touch.sx
-    let dy = e.clientY - touch.sy
+    let dx = p.x - touch.sx
+    let dy = p.y - touch.sy
     const len = Math.hypot(dx, dy)
     const max = 64
     if (len > max) {
-      touch.sx = e.clientX - (dx / len) * max
-      touch.sy = e.clientY - (dy / len) * max
+      touch.sx = p.x - (dx / len) * max
+      touch.sy = p.y - (dy / len) * max
       dx = (dx / len) * max
       dy = (dy / len) * max
     }
@@ -6169,8 +6186,8 @@ canvas.addEventListener('pointermove', (e) => {
     touch.dy = dy / max
     return
   }
-  mouse.x = e.clientX
-  mouse.y = e.clientY
+  mouse.x = p.x
+  mouse.y = p.y
 })
 
 function endPointer(e: PointerEvent) {
@@ -6191,8 +6208,31 @@ window.addEventListener('pointerup', (e) => {
 })
 
 function resize() {
-  view.w = window.innerWidth
-  view.h = window.innerHeight
+  // Sideways play: only while a run is on, in an in-app browser, on a touch
+  // screen held upright. If the app can rotate and the phone does turn, the
+  // normal landscape layout comes back by itself.
+  const wantSideways =
+    app.classList.contains('playing') &&
+    window.innerWidth < window.innerHeight &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    IN_APP_UA.test(navigator.userAgent || '')
+  if (wantSideways !== sideways) {
+    sideways = wantSideways
+    app.classList.toggle('sideways', sideways)
+    touch.id = -1
+    touch.dx = 0
+    touch.dy = 0
+    mouse.down = false
+  }
+  if (sideways) {
+    app.style.width = `${window.innerHeight}px`
+    app.style.height = `${window.innerWidth}px`
+  } else {
+    app.style.width = ''
+    app.style.height = ''
+  }
+  view.w = sideways ? window.innerHeight : window.innerWidth
+  view.h = sideways ? window.innerWidth : window.innerHeight
   view.dpr = Math.min(window.devicePixelRatio || 1, 2)
   view.zoom = clamp(Math.min(view.w / 1200, view.h / 780), 0.6, 1.1)
   canvas.width = Math.round(view.w * view.dpr)

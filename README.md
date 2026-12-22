@@ -28,8 +28,9 @@ and bonuses, earn achievements, save a share score card, and put your initials
 on the local Top 10. On a phone you can add the game to the home
 screen, play offline after the first visit, hold the big FIRE button, and the
 start card fits the phone screen in both directions. A hint asks you to turn
-the phone sideways while you play. The shared link shows
-a preview card with the game art.
+the phone sideways while you play. In Facebook and Messenger, which keep the
+page upright, the game turns sideways by itself when a hunt starts. The shared
+link shows a preview card with the game art.
 
 ## Run it
 
@@ -136,7 +137,9 @@ friend:stay` again while it is up just shows the current link.
   Dragging never shoots. Hold the big 🌮 FIRE button to shoot automatically at
   the nearest snack, or at a Torta once he carries both snacks. The mute, pause
   and full screen buttons are bigger on touch screens. A banner reminds you to
-  turn the phone sideways while you play in portrait.
+  turn the phone sideways while you play in portrait. In Facebook and Messenger
+  on a phone, which keep the page upright, the game turns sideways by itself
+  when a hunt starts; just hold the phone sideways to play.
 
 It runs in any modern browser on Windows or Mac (Chrome, Edge, Firefox,
 Safari). No install is needed.
@@ -468,7 +471,19 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v2.0.1.
+Latest release: v2.0.2.
+
+### What is new in v2.0.2
+
+This release also includes all the v2.0.1, v2.0.0 and v1.6.0 features listed below.
+
+- **Facebook and Messenger play:** the in-app browser in Facebook and Messenger
+  on a phone keeps the page upright, so the screen would not turn to landscape.
+  When a hunt starts there, the game now turns sideways by itself and fills the
+  phone when you hold it sideways. A short hint reminds you to turn the phone.
+  The pause card fits the turned screen with RESUME in view, and the win card
+  scrolls in the same turned view. Safari, Chrome and desktop are unchanged.
+  Service worker cache: `tittar-shell-v6`.
 
 ### What is new in v2.0.1
 

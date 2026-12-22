@@ -1,11 +1,17 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v2.0.1 released (December 22, 2026)
+Last update: v2.0.2 released (December 22, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.1
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.2
+
+**v2.0.2 release notes:**
+- **Facebook and Messenger play:** in-app browsers (Facebook, Messenger, Instagram, etc.) that keep the page upright in portrait now turn the game 90° sideways while a hunt is on, so it fills the phone held sideways. A short turn hint shows for 4.5 s. The pause card fits the 956x440 play area in two columns; the win card uses compact styles and scrolls. Normal Safari/Chrome portrait keeps the old turn hint; landscape and desktop are unchanged.
+- `public/sw.js` cache bumped to `tittar-shell-v6`.
+- Checks: `bun run typecheck` and `bun run build` pass. Playwright touch test for sideways play: 15/15 pass. Title fit test: 26/26 pass.
+- Release zip: `.tools/tittar-v2.0.2.zip` (built from `dist/client`).
 
 **v2.0.1 release notes:**
 - **Phone title screen:** the start card fits the phone frame in landscape (two columns: start card left, rules right) and upright (one compact card, rules in two columns). No scrolling to reach START THE HUNT, modes, outfits or tools. Short screens (browser bars, smaller phones) scale the card to fit via `fitTitleCard` (`zoom`, max 3 steps, turns itself off if zoom is unsupported). Desktop title card unchanged.
@@ -107,6 +113,13 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 - **Checks:** `bun run typecheck` and `bun run build` pass. Playwright touch test (`/tmp/pw/test-title-fit.mjs`): 26/26 pass. At 956x440: card 940x~399, overlay scroll 0x0, all buttons on screen; tapping HARD selects it; tapping START THE HUNT starts the hunt. Also fits 932x430, 956x390, 844x390, 667x375, 440x956, 390x844, 440x760, 390x700. Rotation landscape -> portrait -> landscape refits each time. Desktop 1024x768, 1400x900 and 1440x900 stay 920 wide, 622 tall, no zoom; 1920x1080 keeps the full 660-wide card.
 - Screenshots checked: landscape 956x440, portrait 440x956, landscape 956x390, 667x375 (emoji show as boxes only because the test computer has no emoji font).
 
+## v2.0.2 changes (released)
+
+- **In-app browser sideways play:** Facebook and Messenger in-app browsers on a phone do not rotate the page, so `#rotate-hint` showed and the game stayed in a tall portrait view. `src/main.ts`: `resize()` now sets `sideways` when a run is on (`#app.playing`), the window is upright (`innerWidth < innerHeight`), `(pointer: coarse)` matches and the user agent is an in-app browser (`IN_APP_UA`: FBAN, FBAV, FB_IAB, Messenger, Instagram, Line/, MicroMessenger, Snapchat, TikTok, Android `; wv)`). In sideways mode `#app.sideways` gets inline width/height swapped and CSS rotates it 90° around the window center; `view.w/h`, canvas size and zoom use the swapped landscape sizes. `startRun()`, `startTutorial()` and `toTitle()` call `resize()` so the game turns on play and the title comes back upright. If the app can really rotate to landscape, `resize()` removes sideways by itself.
+- **Input mapping:** `pointerPos(e)` maps window touch/mouse positions into game pixels in sideways mode (`x = clientY`, `y = view.h - clientX`), used by the canvas pointer handlers. The FIRE button and overlay buttons hit-test normally in the rotated DOM. Drag direction and no-shoot-on-drag behave as in landscape.
+- **CSS (`src/game.css`):** `#app.sideways` rotation; turn hint shows in sideways play for 4.5 s (`sideHint` fade); pause card (`pause-card`, added in `renderPause()`) becomes a two-column grid that fits 956x440 with RESUME visible; win card and buttons use compact sizes inside the turned screen; tutorial bar top back to 78px.
+- **Checks:** `bun run typecheck` and `bun run build` pass. Playwright touch test (`/tmp/pw/test-sideways.mjs`, Messenger iOS user agent, 440x956 @3x): 15/15 pass — title fits upright; START turns the game sideways (view 956x440, canvas 1912x880); drag moves right in game with zero tacos; FIRE shoots and stops; tapping the rotated pause button opens a pause card that fits with no scroll and RESUME visible; RESUME works; win card shows sideways with no sideways scroll; TITLE turns back upright and fits; no page errors. Normal Chrome portrait keeps `sideways` off and `hintPulse` turn hint; Messenger in real landscape stays normal landscape; a landscape resize mid-run removes sideways. Title fit test (26/26) and desktop checks still pass. Screenshots of intro, hunt, pause and win in sideways mode were rotated upright and checked.
+
 ## Release history
 
 | Version | Date | What changed |
@@ -124,6 +137,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v1.6.0 | Dec 22, 2026 | 4 recorded TIT-TAR clips; Field Guide; Tutorial; LUCHA and MARIACHI outfits; Churros, Salsa and Agua fresca snacks; 2 piñatas per map; TORTA LOCA and TORTA TWINS; Time Attack; Nightmare endless rounds; El Mercado map; 11 achievements; share score card PNG; captions and key rebinding; title screen size unchanged |
 | v2.0.0 | Dec 22, 2026 | Phone drag no longer shoots (FIRE button only); iPhone voice fixes (one-at-a-time clip decoding, Audio element fallback, audio rebuild after lock or app switch, 4 TIT-TAR clips re-encoded to 44.1 kHz 64 kbps MP3); service worker cache v4; meta descriptions updated |
 | v2.0.1 | Dec 22, 2026 | Phone title screen fits the phone frame in landscape (two columns) and upright (one compact card); short screens scale the card to fit; desktop title card unchanged; service worker cache v5 |
+| v2.0.2 | Dec 22, 2026 | Sideways play in portrait-locked in-app browsers (Facebook, Messenger): the game turns 90° when a hunt starts; controls remapped; pause card fits 956x440; service worker cache v6 |
 
 How to make a new release:
 1. Bump the version in `package.json`.
