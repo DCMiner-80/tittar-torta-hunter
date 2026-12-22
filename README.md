@@ -471,7 +471,17 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v2.0.2.
+Latest release: v2.0.3.
+
+### What is new in v2.0.3
+
+This release also includes all the v2.0.2, v2.0.1, v2.0.0 and v1.6.0 features listed below.
+
+- **Visitor counts:** the page now loads the Cloudflare Web Analytics script
+  (`index.html`). The Cloudflare Web Analytics dashboard for
+  https://dcminer80.dpdns.org shows visits, unique visitors, countries, devices
+  and referrers. It does not collect names and does not count START THE HUNT
+  taps. Service worker cache: `tittar-shell-v7`.
 
 ### What is new in v2.0.2
 

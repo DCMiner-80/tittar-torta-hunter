@@ -1,11 +1,17 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v2.0.2 released (December 22, 2026)
+Last update: v2.0.3 released (December 22, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.2
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.3
+
+**v2.0.3 release notes:**
+- **Visitor counts:** the Cloudflare Web Analytics snippet is now in `index.html` before `</body>` (token `e1e490e49b914eb7a724c91e235b66a0`). The Cloudflare dashboard for `dcminer80.dpdns.org` shows visits, unique visitors, countries, devices, browsers and referrers. It does not show names and does not count START THE HUNT taps. No game code changed.
+- `public/sw.js` cache bumped to `tittar-shell-v7`.
+- Checks: `bun run typecheck` and `bun run build` pass. Built `dist/client/index.html` contains the beacon. Headless Chromium on the built page loaded `beacon.min.js` (200) and sent the RUM visit POST; the only console error was a CORS mismatch from the local test port (the RUM endpoint replies with the origin without its port). A preflight with the real origin `https://dcminer80.dpdns.org` returns a matching `Access-Control-Allow-Origin`, so the visit request passes on the shared link. The game title loaded with no page errors.
+- Release zip: `.tools/tittar-v2.0.3.zip` (built from `dist/client`).
 
 **v2.0.2 release notes:**
 - **Facebook and Messenger play:** in-app browsers (Facebook, Messenger, Instagram, etc.) that keep the page upright in portrait now turn the game 90° sideways while a hunt is on, so it fills the phone held sideways. A short turn hint shows for 4.5 s. The pause card fits the 956x440 play area in two columns; the win card uses compact styles and scrolls. Normal Safari/Chrome portrait keeps the old turn hint; landscape and desktop are unchanged.
@@ -120,6 +126,11 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 - **CSS (`src/game.css`):** `#app.sideways` rotation; turn hint shows in sideways play for 4.5 s (`sideHint` fade); pause card (`pause-card`, added in `renderPause()`) becomes a two-column grid that fits 956x440 with RESUME visible; win card and buttons use compact sizes inside the turned screen; tutorial bar top back to 78px.
 - **Checks:** `bun run typecheck` and `bun run build` pass. Playwright touch test (`/tmp/pw/test-sideways.mjs`, Messenger iOS user agent, 440x956 @3x): 15/15 pass — title fits upright; START turns the game sideways (view 956x440, canvas 1912x880); drag moves right in game with zero tacos; FIRE shoots and stops; tapping the rotated pause button opens a pause card that fits with no scroll and RESUME visible; RESUME works; win card shows sideways with no sideways scroll; TITLE turns back upright and fits; no page errors. Normal Chrome portrait keeps `sideways` off and `hintPulse` turn hint; Messenger in real landscape stays normal landscape; a landscape resize mid-run removes sideways. Title fit test (26/26) and desktop checks still pass. Screenshots of intro, hunt, pause and win in sideways mode were rotated upright and checked.
 
+## v2.0.3 changes (released)
+
+- **Visitor analytics:** added the Cloudflare Web Analytics snippet from the Cloudflare dashboard to `index.html` before `</body>`, with the site token. The beacon (`https://static.cloudflareinsights.com/beacon.min.js`) is a cross-origin module script; it reads its config from `document.querySelector('script[data-cf-beacon]')` because `document.currentScript` is null for module scripts. `public/sw.js` ignores cross-origin requests, so caching and offline play are unchanged. No game code changed.
+- **Checks:** see the v2.0.3 release notes above; the built page loads the beacon and sends the Cloudflare RUM request, and the game title loads with no page errors.
+
 ## Release history
 
 | Version | Date | What changed |
@@ -138,6 +149,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v2.0.0 | Dec 22, 2026 | Phone drag no longer shoots (FIRE button only); iPhone voice fixes (one-at-a-time clip decoding, Audio element fallback, audio rebuild after lock or app switch, 4 TIT-TAR clips re-encoded to 44.1 kHz 64 kbps MP3); service worker cache v4; meta descriptions updated |
 | v2.0.1 | Dec 22, 2026 | Phone title screen fits the phone frame in landscape (two columns) and upright (one compact card); short screens scale the card to fit; desktop title card unchanged; service worker cache v5 |
 | v2.0.2 | Dec 22, 2026 | Sideways play in portrait-locked in-app browsers (Facebook, Messenger): the game turns 90° when a hunt starts; controls remapped; pause card fits 956x440; service worker cache v6 |
+| v2.0.3 | Dec 22, 2026 | Cloudflare Web Analytics script added to index.html for visitor counts in the Cloudflare dashboard; service worker cache v7 |
 
 How to make a new release:
 1. Bump the version in `package.json`.
