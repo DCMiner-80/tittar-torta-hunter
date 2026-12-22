@@ -1,0 +1,33 @@
+name: Update release notes
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh v2.0.0 release notes from README
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="2.0.0"
+          PREV="v1.6.0"
+          {
+            echo "## TIT-TAR THE TORTA HUNTER v$V"
+            echo
+            awk -v ver="$V" '
+              $0 == "### What is new in v" ver { on = 1; next }
+              on && /^### / { exit }
+              on { print }
+            ' README.md
+            echo
+            echo "**Full Changelog:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...v${V}"
+          } > release-notes.md
+          cat release-notes.md
+          gh release edit "v$V" --title "TIT-TAR THE TORTA HUNTER v$V" --notes-file release-notes.md
