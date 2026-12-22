@@ -1,11 +1,11 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v1.5.0 released (December 22, 2026)
+Last update: v1.5.1 released (December 22, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.5.0
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.5.1
 
 - Engine: plain TypeScript + Canvas 2D, built with Vite. Run with `bun run dev`, build with `bun run build`.
 - Share with friends: `bun run share` (local network) or `bun run friend` (Cloudflare tunnel). No public host. Fixed share link: https://dcminer80.dpdns.org (named Cloudflare tunnel, set up with `bun run tunnel:setup`).
@@ -67,6 +67,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v1.3.1 | Dec 21, 2026 | Plaza lettering fits inside the mosh pit: "HEAVY METAL FESTIVAL" follows the top curve and "MOSH PIT" is brighter |
 | v1.4.0 | Dec 21, 2026 | Difficulty modes, Daily Hunt, chancla and Pounder special moves, smarter Tortas, five named colored classic Tortas, low-timer warning, 4 new TIT-TAR lines (browser voice fallback for now), smarter band ducking and voice fade, new win card with share, phone install, offline play, landscape hint, link preview card |
 | v1.5.0 | Dec 22, 2026 | Pause (`P`/`Esc`/⏸) with music/voice/sfx volume sliders and reduce motion; snack power-ups (triple taco, speed, radar ping) and catch shield; combo multiplier, King/Pounder/no-stroke bonuses; Top 10 score table with initials; Daily Hunt medals and history; NIGHTMARE mode and TORTA RUSH; BACKSTAGE map with STAGE walls; TIT-TAR outfits; big phone FIRE button and bigger touch buttons |
+| v1.5.1 | Dec 22, 2026 | Shorter title screen descriptions (12 short rule lines and shorter intro); card style unchanged; compact card fits 1024x768 to 1440x900 without scrolling |
 
 How to make a new release:
 1. Bump the version in `package.json`.

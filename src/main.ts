@@ -3917,24 +3917,20 @@ function renderTitle() {
         <div class="pick sm pounder"><img src="/images/torta-pounder.webp" alt="Torta Pounder" /></div>
       </div>
       <h1><span>TIT-TAR</span><small>THE TORTA HUNTER</small></h1>
-      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> are hiding in the concert festival. Find the <b>Flaming Hot Cheetos</b> and the <b>Micheladas</b>, shoot them with <b>Tacos</b> to grab them, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
+      <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> hide in the festival. Grab <b>Flaming Hot Cheetos</b> and <b>Micheladas</b> with tacos, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
       <div class="how">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</div>
-        <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move &nbsp;·&nbsp; <kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot</div>
         <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>P</kbd> or <kbd>Esc</kbd> pause</div>
-        <div><b class="warn">Hurry:</b> a snack every ${D.huntLimit} seconds, or TIT-TAR strokes out for ${D.strokeTime} seconds (no tacos). The last ${LOW_WARN_TIME} seconds beep and flash.</div>
-        <div><b class="warn">Modes:</b> Relaxed is calmer, Hard is meaner${hardWin ? ', Nightmare is brutal' : ' (Nightmare unlocks after a Hard win)'}. Daily Hunt plays today's map for everyone: ${medalHint()}. Torta Rush wakes every Torta and halves your snack timer.</div>
-        <div><b class="warn">Power-ups:</b> Cheetos give a spicy triple taco, Michelada gives a speed boost, and every snack sends a radar ping. Catching a Torta gives a short shield and speed.</div>
-        <div><b class="warn">Combo &amp; scores:</b> catch Tortas within ${COMBO_WINDOW} seconds for a combo up to x${COMBO_MAX}. King +${KING_BONUS}, Pounder +${POUNDER_BONUS}, no-stroke run +${NO_STROKE_BONUS}. Top 10 scores are saved on this device.</div>
-        <div><b class="warn">Chanclas:</b> classic Tortas throw a chancla when you get close. It slows TIT-TAR and blocks tacos for a second.</div>
-        <div><b class="warn">Metal fest:</b> the barrio is one big heavy metal festival, with blast beats, cymbals and guitar riffs while you hunt. <kbd>M</kbd> mutes everything.</div>
-        <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
-        <div><b class="warn">KING TORTA:</b> the starving King Torta says "${KING_LINE}". Get close and she gives TIT-TAR a massive heart attack for ${D.kingStroke} seconds! Keep your distance and shoot her with a taco.</div>
-        <div><b class="warn">TORTA POUNDER:</b> she pounds the festival in a white crop top, tight jeans and a blue frame. Get close and she charges at TIT-TAR: dodge her or get pounded for ${POUNDER_STROKE_TIME} seconds. Catch her like any other Torta: carry both snacks and hit her with a taco.</div>
-        <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
-        <div><b class="warn">Safe space:</b> THE CL@W OF DE@TH B@RN has a barn in each of the 4 quadrants of the map. Touch one and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${D.barnLimit} seconds instead of ${D.huntLimit}. While he celebrates, only TIT-TAR's sounds are heard and every other sound stops.</div>
-        <div><b class="warn">Stages:</b> Festival, or Backstage with new STAGE barricade walls. Pick an outfit for TIT-TAR as you unlock them.</div>
-        <div>On a phone: turn it sideways for the full view; drag to move, and TIT-TAR aims and shoots by himself. The big 🌮 FIRE button shoots too.</div>
+        <div><b class="warn">Hurry:</b> a snack every ${D.huntLimit}s or TIT-TAR strokes out for ${D.strokeTime}s. The last ${LOW_WARN_TIME}s beep and flash.</div>
+        <div><b class="warn">Power-ups:</b> Cheetos = spicy triple taco, Michelada = speed boost, every snack = Torta radar ping. A caught Torta gives a shield.</div>
+        <div><b class="warn">Combo &amp; scores:</b> catch Tortas within ${COMBO_WINDOW}s for up to x${COMBO_MAX}. King +${KING_BONUS} · Pounder +${POUNDER_BONUS} · no-stroke run +${NO_STROKE_BONUS}. Top 10 saved here.</div>
+        <div><b class="warn">Chancla:</b> classic Tortas throw one when you get close. It slows TIT-TAR and blocks tacos for a second.</div>
+        <div><b class="warn">Bacon:</b> touch it and TIT-TAR strokes out. Shoot it and the Tortas get excited and hop around.</div>
+        <div><b class="warn">KING TORTA:</b> get close and she gives TIT-TAR a ${D.kingStroke}s massive heart attack. Shoot her from far away.</div>
+        <div><b class="warn">TORTA POUNDER:</b> get close and she charges. A hit pounds TIT-TAR for ${POUNDER_STROKE_TIME}s.</div>
+        <div><b class="warn">Safe space:</b> touch THE CL@W OF DE@TH B@RN to spin, block all other sounds and refill the timer to ${D.barnLimit}s.</div>
+        <div><b class="warn">Modes:</b> Relaxed, Normal, Hard${hardWin ? ', Nightmare' : ' (Nightmare after a Hard win)'}. Daily Hunt = same map for all: ${medalHint()}. Torta Rush = all Tortas awake, half timer.</div>
+        <div><b class="warn">Maps:</b> Festival or Backstage (STAGE walls). Outfits unlock with scores. On a phone: turn sideways, drag to move, hold 🌮 FIRE.</div>
       </div>
       <div class="modes">
         <div class="mode-group" role="group" aria-label="Difficulty">

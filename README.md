@@ -412,39 +412,25 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.5.0.
+Latest release: v1.5.1.
 
-### What is new in v1.5.0
+### What is new in v1.5.1
 
-- **Pause and options:** press `P`, `Esc` or the ⏸ button to pause a hunt.
-  The pause card has RESUME, RESTART, TITLE, volume sliders for music, voices
-  and sound effects, and a reduce-motion checkbox (less screen shake and
-  flashing). The same options are on the title screen under ⚙ OPTIONS.
-- **Power-ups from snacks:** Cheetos give a spicy taco that splits into three
-  shots for 8 seconds. Michelada gives a speed boost. Every snack sends a Torta
-  radar ping that shows where hidden Tortas are. Catching a Torta gives a short
-  shield that blocks one hit and a small speed boost.
-- **Combo and bonuses:** catch Tortas within 7 seconds of each other to build a
-  combo up to x5. King Torta +300, Torta Pounder +200, no-stroke run +1000.
-- **Top 10 scores:** the win card asks for three initials when your score makes
-  the local Top 10. The table is saved on your device and shown on the win card
-  and on the 🏆 TOP 10 title button.
-- **Daily Hunt medals:** finish under 1:20 for gold, 1:55 for silver or 2:40
-  for bronze. Daily results are saved and listed in the TOP 10 card.
-- **NIGHTMARE mode and TORTA RUSH:** Nightmare unlocks after your first win on
-  Hard (8 second snack timer, faster Tortas, more bacon). Torta Rush wakes all
-  seven Tortas at once and halves the snack timer.
-- **BACKSTAGE map:** a second map with a dark stage floor, new plaza text and 9
-  STAGE barricade walls. Pick FESTIVAL or BACKSTAGE on the title screen.
-- **TIT-TAR outfits:** CLASSIC (free), NEON (2500 best score), FIESTA (5000 best
-  score) and HEAVY METAL (win on Hard).
-- **Phone play:** a big 🌮 FIRE button to hold and shoot, and bigger mute,
-  pause and full screen buttons on touch screens.
-- The 4 new TIT-TAR lines (`tit-low`, `tit-catch`, `tit-stroke`, `tit-win`)
-  still use the browser voice fallback until their clips are recorded.
+- **Shorter title screen:** the rule lines and the intro line on the title
+  screen are shorter, so the card is 638 px tall instead of 770 px where the
+  compact layout applies (from 1024x768 up to 1440x900 fits without scrolling).
+  The look of the card is the same as v1.5.0 (big photos, title and text).
 
 ### Earlier releases
 
+- **v1.5.0:** pause (`P`, `Esc` or ⏸) with music, voice and sound-effect volume
+  sliders and reduce motion; snack power-ups (spicy triple taco, speed boost,
+  Torta radar ping) and a catch shield; combos with King, Pounder and no-stroke
+  bonuses; a local Top 10 score table with initials; Daily Hunt medals and
+  history; NIGHTMARE mode and TORTA RUSH; the BACKSTAGE map with STAGE
+  barricade walls; TIT-TAR outfits unlocked by score and by a Hard win; and a
+  big phone FIRE button with larger touch buttons. The 4 new TIT-TAR lines
+  still use the browser voice fallback until their clips are recorded.
 - **v1.4.0:** Relaxed/Normal/Hard difficulty modes, Daily Hunt, chancla and
   Pounder special moves, smarter Tortas, five named colored classic Tortas,
   low-timer warning, the new win card with share, band ducking, voice distance
