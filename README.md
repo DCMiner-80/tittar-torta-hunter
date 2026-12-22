@@ -1,31 +1,39 @@
 # TIT-TAR THE TORTA HUNTER
 
 A top-down 2D taco shooter for the browser. TIT-TAR, shown as his full-body
-photo, hunts nine TORTAS (five classic Tortas, the KING TORTA, the TORTA
-POUNDER, the TORTA LOCA and the TORTA TWINS) who hide at a dark heavy metal
-concert festival. He collects snacks, shoots tacos, dodges the moving bacon
+photo, hunts ten TORTAS (five classic Tortas, the KING TORTA, the TORTA
+POUNDER, the TORTA LOCA, the TORTA TWINS and TORTA ABUELA) who hide at a dark
+heavy metal concert festival and its neon Afterparty. He collects snacks, shoots tacos, dodges the moving bacon
 slices, and catches all of them to win.
 
 Created by Developer: Doug Cimini (a.k.a. ~Z3r0~Divisi0n~3rr0r~).
 
-Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries and no
-backend. The game runs fully in the browser and saves progress in `localStorage`:
-best score and time (`tittar-best`, `tittar-best-time`), Top 10 scores
-(`tittar-scores`), Daily Hunt medals (`tittar-daily`), difficulty and mode
-choices, options (`tittar-opts`), unlocks (`tittar-hardwin`, `tittar-backwin`),
-the TIT-TAR outfit (`tittar-outfit`), Time Attack (`tittar-timeattack`),
-Nightmare round (`tittar-nmround`) and achievements (`tittar-ach`).
+Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries. The game
+runs fully in the browser and saves progress in `localStorage`: best score and
+time (`tittar-best`, `tittar-best-time`), Top 10 scores (`tittar-scores`),
+Daily Hunt medals (`tittar-daily`), daily missions (`tittar-missions`),
+difficulty and mode choices (`tittar-diff`, `tittar-rush`, `tittar-timeattack`,
+`tittar-bossrush`, `tittar-endless`, `tittar-stage`), options (`tittar-opts`),
+unlocks (`tittar-hardwin`, `tittar-backwin`, `tittar-golden`, `tittar-campeon`),
+the TIT-TAR outfit (`tittar-outfit`), Nightmare round (`tittar-nmround`) and
+achievements (`tittar-ach`). The optional World Top 10 lives on the share
+server (`bun run share` or `bun run friend`), not in the browser.
 
 Pick **Relaxed**, **Normal** or **Hard** on the title screen, or **Nightmare**
 after your first Hard win. Turn on **Daily Hunt** for the same map every player
 gets that day and earn a gold, silver or bronze medal, or turn on **Torta Rush**
 to wake every Torta with a short timer. Turn on **⏱ TIME ATTACK** for a
-90-second score run, open the **📖 FIELD GUIDE** or **🎓 TUTORIAL**, and pick the
-**Festival**, **Backstage** or **El Mercado** map. Unlock six outfits for
-TIT-TAR (CLASSIC, NEON, FIESTA, HEAVY METAL, LUCHA, MARIACHI). Pause with `P`,
-set the volume, reduce motion, captions and keys in the options, chase combos
-and bonuses, earn achievements, save a share score card, and put your initials
-on the local Top 10. On a phone you can add the game to the home
+90-second score run, **👑 BOSS RUSH** to fight King Torta and then Torta Pounder,
+or **♾ ENDLESS HUNT** to catch respawning Tortas until the snack timer runs
+out. Open the **📖 FIELD GUIDE** or **🎓 TUTORIAL**, and pick the **Festival**,
+**Backstage**, **El Mercado** or **Afterparty** map. Finish the three **daily
+missions** for bonus points and the CAMPEON outfit. Find the hidden **golden
+taco** on each map (+250, timer refill and the GOLDEN outfit). Unlock eight
+outfits for TIT-TAR (CLASSIC, NEON, FIESTA, HEAVY METAL, LUCHA, MARIACHI,
+GOLDEN, CAMPEON). Pause with `P`, set the volume, reduce motion, captions and
+keys in the options, chase combos and bonuses, earn achievements, save a share
+score card, send a **challenge link**, and put your initials on the local Top
+10 and the **World Top 10** (when you play through the share server). On a phone you can add the game to the home
 screen, play offline after the first visit, hold the big FIRE button, and the
 start card fits the phone screen in both directions. A hint asks you to turn
 the phone sideways while you play. In Facebook and Messenger, which keep the
@@ -59,6 +67,11 @@ Serves `dist/client` on port 8080 for every device on your Wi-Fi. The script
 prints your local links, for example `http://192.168.1.23:8080`. On Windows,
 allow Node.js through the firewall on private networks when it asks. Press
 Ctrl+C to stop. If the port is busy: `node scripts/share.mjs --port 8081`.
+
+The share server also runs the World Top 10: the game posts wins to `/api/win`
+and reads `/api/leaderboard`. Rows are saved in `.tools/leaderboard.json` on
+this computer (up to 2000 rows), so the world board only works while
+`bun run share` or `bun run friend` is running there.
 
 ## Let a friend play from another network (tunnel, no publishing)
 
@@ -179,17 +192,57 @@ Safari). No install is needed.
 - **Time Attack:** the ⏱ TIME ATTACK button turns on a 90-second score run
   (`TIME_ATTACK_TIME`). There is no snack timer and no stroke; caught Tortas
   come back after 2.4 seconds, and the run ends when the clock reaches zero
-  ("TIME'S UP!"). It turns off Daily Hunt and Torta Rush. Saved in
-  `tittar-timeattack`.
+  ("TIME'S UP!"). It turns off Daily Hunt, Torta Rush, Boss Rush and Endless
+  Hunt. Saved in `tittar-timeattack`.
+- **Boss Rush:** the 👑 BOSS RUSH button starts a two-round boss fight: only
+  the KING TORTA is on the map at first. Catching her calls in the TORTA
+  POUNDER after 1.5 seconds (`BOSS_SPAWN_DELAY`). Catch both to win ("BOSS RUSH
+  CLEARED!"). Saved in `tittar-bossrush`.
+- **Endless Hunt:** the ♾ ENDLESS HUNT button puts all ten Tortas on the map;
+  caught Tortas come back after 1.6 seconds. There is no catch goal: the hunt
+  ends when the snack timer reaches zero ("TIME'S UP!"). No time bonus or best
+  time, and it does not post to the World Top 10. Saved in `tittar-endless`.
+- **Mode buttons:** Daily Hunt, Torta Rush, Time Attack, Boss Rush and Endless
+  Hunt turn each other off, so only one special mode is on at a time.
+- **Daily missions:** three missions are picked for each date from
+  `MISSION_DEFS` (for example shoot 30 tacos, catch 5 Tortas, break a piñata)
+  and shown as chips in the title rules. Each one pays +150 or +200 points when
+  you finish it in a run. Progress is saved for the day in `tittar-missions`.
+  Finish all three to unlock the CAMPEON outfit (`tittar-campeon`) and the DAILY
+  HERO achievement.
+- **Golden taco:** one golden taco hides on each map (not in the tutorial).
+  Walk into it for +250 points, a timer refill (or +8 seconds in Time Attack)
+  and the first find unlocks the GOLDEN outfit and the GOLDEN TACO achievement
+  (`tittar-golden`).
+- **Slow-mo finish:** the last catch of a normal hunt plays in slow motion with
+  a camera zoom, confetti, big callout texts and the "SLOW-MO FINISH!" banner.
+  It reuses the existing synthesised sound effects; there are no new recorded
+  voice lines in v2.1.0.
+- **Challenge link:** the win card has a ⚔ CHALLENGE A FRIEND button. It copies
+  a link like `?ch=123456&by=DOUG&sc=500&tm=12345` (map seed, initials, score
+  and time in centiseconds). A friend who opens it sees a challenge banner on
+  the title screen, plays the same map seed, and the win card says whether they
+  beat the score. The link uses the live domain when the page is not on
+  localhost.
+- **World Top 10:** when the page is served by `bun run share` or
+  `bun run friend`, each normal win posts to `/api/win` under `TIT`, and the win
+  card shows `🌍 WORLD TOP 10 RANK #n!`. Saving initials sends the same run
+  again and replaces that run's row instead of adding a second one. The 🏆 TOP
+  10 card shows the World Top 10, today's winners, and total wins and players
+  from `/api/leaderboard`. Time Attack, Endless Hunt and the tutorial do not
+  post. Without the share server the world section shows off and the local Top
+  10 still works.
 - **Nightmare rounds:** after a Nightmare win, the win card has a NEXT ROUND ▶
   button. Every round adds one more classic Torta and shortens the snack timer
   by 1 second (at least 4), with no end. The round is saved in
   `tittar-nmround` and resets to 1 when you pick another difficulty.
 - **Stages:** pick **FESTIVAL** (the open heavy metal festival), **BACKSTAGE**
-  (dark stage floors, a BACKSTAGE BASH mosh pit and 9 STAGE barricade walls)
-  or **EL MERCADO** (a warm market map with 9 ANTOJITOS snack stands, more
-  stands and fewer towers, cars and trees). Walls and stands block movement
-  and tacos. The choice is saved in `tittar-stage`.
+  (dark stage floors, a BACKSTAGE BASH mosh pit and 9 STAGE barricade walls),
+  **EL MERCADO** (a warm market map with 9 ANTOJITOS snack stands, more stands
+  and fewer towers, cars and trees) or **AFTERPARTY** (a purple and neon
+  afterparty with glowing lanes, neon bar stands, walls, towers, cars and
+  trees; the band plays a second riff at 206 BPM). Walls and stands block
+  movement and tacos. The choice is saved in `tittar-stage`.
 - **Power-ups from snacks:** every snack gives a power-up.
   - Cheetos: a spicy taco that splits into three shots for 8 seconds.
   - Michelada: a speed boost for 5 seconds.
@@ -210,12 +263,15 @@ Safari). No install is needed.
 - **Top 10 scores:** the win card shows the local Top 10 table and asks for
   three initials when your score qualifies. The table and your initials are
   saved in `localStorage` (keys `tittar-scores` and `tittar-name`). The
-  🏆 TOP 10 button on the title screen shows the table and the Daily Hunt
-  history.
+  🏆 TOP 10 button on the title screen shows the table, the Daily Hunt
+  history, and (when the share server is on) the World Top 10, today's winners
+  and total wins and players.
 - **Unlockables:** TIT-TAR outfits change the color and glow of his frame:
   CLASSIC (free), NEON (2500 best score), FIESTA (5000 best score), HEAVY
-  METAL (win on Hard), LUCHA (win a gold Daily Hunt medal) and MARIACHI (win on
-  Backstage, saved in `tittar-backwin`). A win on Hard also unlocks NIGHTMARE
+  METAL (win on Hard), LUCHA (win a gold Daily Hunt medal), MARIACHI (win on
+  Backstage, saved in `tittar-backwin`), GOLDEN (find the hidden golden taco,
+  `tittar-golden`) and CAMPEON (finish all 3 daily missions in one day,
+  `tittar-campeon`). A win on Hard also unlocks NIGHTMARE
   mode. The game shows a message on the win card when you unlock something. The
   picked outfit is saved in `tittar-outfit`.
 - **Pause and options:** press `P`, `Esc` or the ⏸ button during a hunt to
@@ -226,19 +282,20 @@ Safari). No install is needed.
   bar at the bottom) and key rebinding for Shoot, Pause, Mute and Full screen.
   Options are saved in `tittar-opts`.
 - **Field Guide:** the 📖 FIELD GUIDE button on the title screen lists the Torta
-  types (classic, King, Pounder, Loca, Twins) and all eight snacks, power-ups
-  and the piñata.
+  types (classic, King, Pounder, Loca, Twins, Abuela) and all nine snack and
+  power-up rows, including the piñata and the golden taco.
 - **Tutorial:** the 🎓 TUTORIAL button starts a calm practice run with four
   steps: move, shoot a snack, grab both snacks, catch the Torta. Press the
   SKIP (X) button, `X` or `Esc` to leave, or finish the catch to go back to the
   title.
-- **Achievements:** 11 achievements are saved in `tittar-ach` and shown on the
+- **Achievements:** 16 achievements are saved in `tittar-ach` and shown on the
   win card (NEW ACHIEVEMENTS) and on the 🏆 TOP 10 card: First Catch, Clean
   Heart, Combo Master, Speed Demon, Lightning Hunt, Board Crasher, All Rounds,
-  Golden Day, Nightmare Cleared, Market Run and Backstage Pass.
-- **Tortas:** nine Tortas wander the map and stay hidden until TIT-TAR gets
+  Golden Day, Nightmare Cleared, Market Run, Backstage Pass, Afterparty
+  Animal, Boss Rush Champ, Endless Hunter, Golden Taco and Daily Hero.
+- **Tortas:** ten Tortas wander the map and stay hidden until TIT-TAR gets
   close: the five classic Tortas, the KING TORTA, the TORTA POUNDER, the TORTA
-  LOCA and the TORTA TWINS.
+  LOCA, the TORTA TWINS and TORTA ABUELA.
   Each classic Torta has her own name and color: ROSITA (pink), VERÓNICA
   (green), DORITA (orange), VIOLETA (violet) and CELESTE (cyan). Her color
   shows on her frame, glow, bow, name tag and edge marker. Once seen, a
@@ -283,6 +340,12 @@ Safari). No install is needed.
   (`POUNDER_LINES`, `POUNDER_MATING_CALLS`). Her signature tease is "If You
   Stopped To See This, You Are A Torta Pounder". She hunts, flees and is caught
   like the other Tortas: bring both snacks and hit her with a taco.
+- **TORTA ABUELA:** the tenth Torta, a sweet abuela with a tan frame. She
+  throws a heavy rolling pin from up to 520 px away (`ABUELA_RANGE`, speed 250,
+  2.4 s life). A pin hit slows TIT-TAR for 2.6 seconds and blocks his tacos
+  ("¡RODILLAZO!"). Her voice reuses the `torta3` clips at a lower pitch and
+  slower rate (`ABUELA_VOICE`, 0.78 pitch, 0.88 rate), so there are no new
+  voice recordings.
 - **Hunt timer:** TIT-TAR must collect a snack or catch a Torta at least every
   14 seconds on Normal (20 on Relaxed, 10 on Hard). If the timer hits zero he
   strokes out: the screen shakes, the heart monitor spikes to 240 BPM with an
@@ -356,8 +419,9 @@ Safari). No install is needed.
   bonus, the run bonuses, best combo, best score, best time, stroke count and
   mode (difficulty, Torta Rush, Backstage, Daily Hunt date), the
   NO STROKE RUN! badge for a clean run, the Daily Hunt medal, unlock
-  messages, new achievements, the initials box for a Top 10 score, the Top 10
-  table, and buttons: HUNT AGAIN, SAVE SCORE CARD, SHARE MY SCORE and TITLE.
+  messages, new achievements, daily missions done, world rank, challenge
+  result, the initials box for a Top 10 score, the Top 10 table, and buttons:
+  HUNT AGAIN, SAVE SCORE CARD, SHARE MY SCORE, ⚔ CHALLENGE A FRIEND and TITLE.
   SAVE SCORE CARD downloads a 1200x630 PNG picture of the result card. Share
   uses the phone share sheet when the browser has one, otherwise it copies the
   result text to the clipboard, and if that is blocked it shows the text in a
@@ -461,8 +525,9 @@ Sound credits (both CC0 / public domain, from Freesound):
 - `public/images/og-tittar.jpg`: the 1200x630 link-preview card (Open Graph and
   Twitter).
 - `index.html`: title, description, link-preview tags, manifest and icons.
-- `scripts/share.mjs`, `scripts/friend.mjs`: local network share and Cloudflare
-  tunnel. `scripts/tunnel-setup.mjs` and `scripts/named-tunnel.json`: one-time
+- `scripts/share.mjs`, `scripts/friend.mjs`: local network share, World Top 10
+  API (`/api/win`, `/api/leaderboard`, data in `.tools/leaderboard.json`) and
+  Cloudflare tunnel. `scripts/tunnel-setup.mjs` and `scripts/named-tunnel.json`: one-time
   setup for the fixed named-tunnel link. `scripts/record-voices.py`: records the
   character voice files from Google Chrome on Windows.
 
@@ -471,7 +536,56 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v2.0.3.
+Latest release: v2.1.0.
+
+### What is new in v2.1.0
+
+This release also includes all the v2.0.3, v2.0.2, v2.0.1, v2.0.0 and v1.6.0 features listed below.
+
+- **Slow-mo finish:** the last catch of a normal hunt runs in slow motion with
+  a camera zoom, confetti and big callout texts. Reuses the existing synth
+  sound effects; no new recorded voice lines.
+- **Golden taco:** one hidden golden taco per map gives +250, refills the snack
+  timer (or +8 s in Time Attack), and the first find unlocks the GOLDEN outfit
+  and the GOLDEN TACO achievement.
+- **TORTA ABUELA:** the tenth Torta (tan frame). She throws a heavy rolling pin
+  from up to 520 px, which slows TIT-TAR for 2.6 seconds and blocks his tacos.
+  Her voice reuses the `torta3` clips at pitch 0.78 and rate 0.88; there are no
+  new recordings.
+- **Boss Rush:** 👑 BOSS RUSH mode starts with only King Torta; catching her
+  brings in Torta Pounder after 1.5 seconds. Catch both to win ("BOSS RUSH
+  CLEARED!") and earn the BOSS RUSH CHAMP achievement.
+- **Endless Hunt:** ♾ ENDLESS HUNT puts all ten Tortas on the map; caught
+  Tortas respawn after 1.6 seconds. The hunt ends when the snack timer hits zero
+  ("TIME'S UP!"), with no time bonus, best time or world post, and the ENDLESS
+  HUNTER achievement.
+- **Afterparty map:** a fourth stage with purple and neon art, walls, stands,
+  towers, cars, trees and a neon dance floor, with its own metal riff at
+  206 BPM; AFTERPARTY ANIMAL achievement.
+- **Daily missions:** three missions per local day, saved in
+  `tittar-missions`, paying +150 or +200 points each. All three unlock the
+  CAMPEON outfit (`tittar-campeon`) and the DAILY HERO achievement.
+- **Challenge links:** `?ch=<seed>&by=<initials>&sc=<score>&tm=<centiseconds>`
+  opens the same map with a challenge banner and a beat-the-score check on the
+  win card. The win card has a CHALLENGE A FRIEND button that copies your own
+  challenge link.
+- **World Top 10:** the share server has `/api/win` and `/api/leaderboard`
+  (saved in `.tools/leaderboard.json`). Normal wins post to the world board, the
+  win card shows the world rank, saving initials replaces the same run's row,
+  and the TOP 10 card shows the world top 10, today's winners, wins and players.
+- **Outfits and achievements:** 8 outfits (added GOLDEN and CAMPEON) and 16
+  achievements (added AFTERPARTY ANIMAL, BOSS RUSH CHAMP, ENDLESS HUNTER,
+  GOLDEN TACO and DAILY HERO).
+- **Title card fit:** desktop compact card is 920 px wide and 604 px tall and
+  fits 1024x768, 1400x900, 1440x900 and 1920x1080 without scrolling (the compact
+  layout now applies up to 1100 px tall). Phone portrait and landscape cards
+  still fit, including 390x844 with the outfit row wrapping.
+- `public/sw.js` cache bumped to `tittar-shell-v8`. Cloudflare Web Analytics
+  from v2.0.3 stays.
+- Checks: `bun run typecheck` and `bun run build` pass. Headless Chrome checks
+  for the new features and regressions: 64/64 pass, no page errors (Cloudflare
+  RUM CORS noise from the local port is ignored). Share server API tested with
+  curl. Not tested on a real iPhone or inside Facebook/Messenger.
 
 ### What is new in v2.0.3
 

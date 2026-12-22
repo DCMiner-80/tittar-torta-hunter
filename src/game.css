@@ -1061,14 +1061,14 @@ kbd {
 }
 
 /* Short desktop or laptop screens: compact card with the rules in three columns. */
-@media (max-height: 960px) and (min-width: 700px) {
+@media (max-height: 1100px) and (min-width: 700px) {
   #overlay {
     padding: 8px 20px;
   }
 
   .card {
     width: min(920px, 100%);
-    padding: 8px 22px;
+    padding: 6px 22px;
   }
 
   .card h1 {
@@ -1076,77 +1076,117 @@ kbd {
   }
 
   .card h1 span {
-    font-size: clamp(32px, 5vw, 46px);
+    font-size: clamp(30px, 4.4vw, 42px);
   }
 
   .card h1 small {
-    font-size: 14px;
-    margin-top: 3px;
+    font-size: 13px;
+    margin-top: 2px;
   }
 
   .hero {
-    gap: 8px;
+    gap: 6px;
   }
 
   .pick.big {
-    width: 78px;
-    height: 100px;
+    width: 68px;
+    height: 86px;
   }
 
   .pick.sm {
-    width: 48px;
-    height: 48px;
+    width: 42px;
+    height: 42px;
   }
 
   .lede {
-    margin-top: 5px;
-    font-size: 12.5px;
-    line-height: 1.32;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.28;
   }
 
   .how {
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 3px 12px;
+    gap: 2px 12px;
     max-width: 860px;
-    margin-top: 6px;
-    font-size: 9.8px;
-    line-height: 1.24;
+    margin-top: 4px;
+    font-size: 9.4px;
+    line-height: 1.2;
     text-align: left;
   }
 
   .btn {
-    margin-top: 8px;
-    padding: 9px 28px 8px;
-    font-size: 17px;
+    margin-top: 5px;
+    padding: 7px 26px 6px;
+    font-size: 16px;
   }
 
   .best {
-    margin-top: 6px;
-    font-size: 12px;
+    margin-top: 3px;
+    font-size: 11.5px;
   }
 
   .credit {
-    margin-top: 5px;
-    padding-top: 4px;
-    font-size: 11px;
+    margin-top: 3px;
+    padding-top: 2px;
+    font-size: 10.5px;
   }
 
   .aka {
-    font-size: 11px;
+    margin-top: 1px;
+    font-size: 10.5px;
   }
 
   .gh {
-    margin-top: 2px;
-    font-size: 11px;
+    margin-top: 0;
+    font-size: 10.5px;
   }
 
   .modes {
-    margin-top: 6px;
+    margin-top: 3px;
+    gap: 2px 5px;
   }
 
   .mode-btn {
-    padding: 4px 10px;
-    font-size: 10px;
+    padding: 3px 8px;
+    font-size: 9.6px;
+  }
+
+  .title-card > .modes.outfit-row {
+    flex-wrap: wrap;
+    gap: 0 5px;
+  }
+
+  .title-card > .modes.outfit-row .modes-label {
+    font-size: 8.6px;
+    letter-spacing: 1px;
+  }
+
+  .title-card > .modes.outfit-row .mode-group {
+    flex-wrap: nowrap;
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .title-card > .modes.outfit-row .mode-btn {
+    padding: 3px 6px;
+    font-size: 9.2px;
+    letter-spacing: 0.2px;
+  }
+
+  .title-card > .modes.outfit-row .mode-btn.outfit .sw {
+    width: 7px;
+    height: 7px;
+    margin-right: 2px;
+  }
+
+  .title-card .how .missions {
+    gap: 2px 5px;
+    margin-top: 1px;
+  }
+
+  .title-card .how .mission {
+    padding: 1px 6px;
+    font-size: 9px;
   }
 }
 
@@ -2023,4 +2063,74 @@ kbd {
     width: 12px;
     height: 12px;
   }
+}
+
+/* ---------- v2.1.0: daily missions, challenges, world board ---------- */
+
+.how .missions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  justify-content: center;
+  margin-top: 3px;
+}
+
+.how .mission {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 200, 120, 0.32);
+  color: #ffe9a8;
+  font-size: 9.5px;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.how .mission.done {
+  color: #9dffbf;
+  border-color: rgba(127, 224, 138, 0.6);
+}
+
+.challenge {
+  margin: 6px auto 0;
+  padding: 5px 10px;
+  max-width: 560px;
+  border: 2px solid #ffd34d;
+  border-radius: 12px;
+  background: rgba(255, 160, 40, 0.14);
+  color: #ffe9a8;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.world-rank {
+  margin: 5px 0 0;
+  color: #8fd3ff;
+  font-weight: bold;
+  letter-spacing: 1px;
+  font-size: 12.5px;
+}
+
+.world-rank:empty {
+  display: none;
+}
+
+.wb-title {
+  margin: 9px 0 4px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #ffb648;
+  text-transform: uppercase;
+}
+
+
+/* Phones: the outfit group wraps so 8 outfits never overflow the card. */
+.title-card .outfit-row .mode-group {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
 }

@@ -60,6 +60,13 @@ const TIME_ATTACK_TIME = 90 // Time Attack run length in seconds
 const NIGHTMARE_MIN_HUNT = 4 // Nightmare endless rounds: lowest snack timer
 const LIGHTNING_SPAN = 10 // achievement: all Tortas caught within this many seconds
 const BARN_LINE = 'AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!'
+const PIN_SPEED = 250 // Torta Abuela's rolling pin: slower than a chancla but bigger
+const PIN_LIFE = 2.4
+const PIN_SLOW_TIME = 2.6 // TIT-TAR is slowed after a rolling pin hit
+const ABUELA_RANGE = 520 // Torta Abuela throws her rolling pin from farther away
+const GOLDEN_BONUS = 250 // hidden golden taco on each map
+const FINAL_SLOW_TIME = 1.05 // slow-motion finish after the last Torta is caught
+const BOSS_SPAWN_DELAY = 1.5 // Boss Rush: pause before the Torta Pounder arrives
 let introUtterance: SpeechSynthesisUtterance | null = null // kept alive so the voice is not cut off
 
 const IMG_SRC = {
@@ -103,6 +110,7 @@ interface Torta {
   color: string // her own frame, bow, name and edge-marker color
   king: boolean
   pounder: boolean
+  abuela: boolean
   voiceKey: string // prefix of her recorded voice clips, e.g. torta1, king, pounder
   x: number
   y: number
@@ -165,6 +173,7 @@ interface Chancla {
   vy: number
   rot: number
   life: number
+  pin?: boolean // Torta Abuela's rolling pin: bigger and slower than a chancla
 }
 
 interface Particle {
@@ -177,6 +186,8 @@ interface Particle {
   color: string
   size: number
   heart?: boolean
+  confetti?: boolean
+  spin?: number
 }
 
 interface FloatText {
@@ -186,11 +197,12 @@ interface FloatText {
   color: string
   life: number
   max: number
+  big?: boolean
 }
 
 type Phase = 'title' | 'playing' | 'won'
 type Difficulty = 'relaxed' | 'normal' | 'hard' | 'nightmare'
-type Stage = 'festival' | 'backstage' | 'mercado'
+type Stage = 'festival' | 'backstage' | 'mercado' | 'afterparty'
 type EpisodeCause = 'hunt' | 'bacon' | 'king' | 'pounder'
 type MedalKey = 'gold' | 'silver' | 'bronze'
 interface Medal {
@@ -205,6 +217,14 @@ interface ScoreRow {
   time: number
   mode: string
   date: string
+}
+interface BoardRow {
+  name: string
+  score: number
+  time: number
+  mode: string
+  day: string
+  ts: number
 }
 interface DailyRecord {
   time: number
@@ -238,13 +258,15 @@ const DIFFICULTY: Record<
 
 // TIT-TAR outfits: they change the color and glow of his photo frame.
 // The first one is free; the others unlock by best score or by winning on Hard.
-const OUTFITS: { id: string; name: string; frame: string; edge: string; glow: string; need: number; hard?: boolean; gold?: boolean; backstage?: boolean }[] = [
+const OUTFITS: { id: string; name: string; frame: string; edge: string; glow: string; need: number; hard?: boolean; gold?: boolean; backstage?: boolean; golden?: boolean; mission?: boolean }[] = [
   { id: 'classic', name: 'CLASSIC', frame: '#ffe9a8', edge: '#2a1c12', glow: '#ffd34d', need: 0 },
   { id: 'neon', name: 'NEON', frame: '#5fe0e0', edge: '#0b3a44', glow: '#5fe0e0', need: 2500 },
   { id: 'fiesta', name: 'FIESTA', frame: '#ff8cc6', edge: '#4a1030', glow: '#ff8cc6', need: 5000 },
   { id: 'metal', name: 'HEAVY METAL', frame: '#ff4d4d', edge: '#160608', glow: '#ff2d3d', need: 0, hard: true },
   { id: 'lucha', name: 'LUCHA', frame: '#ffd34d', edge: '#0e3d2c', glow: '#3dff9a', need: 0, gold: true },
   { id: 'mariachi', name: 'MARIACHI', frame: '#ff6b3c', edge: '#3a1408', glow: '#ffb648', need: 0, backstage: true },
+  { id: 'golden', name: 'GOLDEN', frame: '#ffe066', edge: '#5a3a00', glow: '#ffd700', need: 0, golden: true },
+  { id: 'campeon', name: 'CAMPEON', frame: '#7fe08a', edge: '#0e3d2c', glow: '#9dffbf', need: 0, mission: true },
 ]
 const UNLOCK_LABELS: Record<string, string> = {
   neon: 'NEON OUTFIT',
@@ -252,6 +274,8 @@ const UNLOCK_LABELS: Record<string, string> = {
   metal: 'HEAVY METAL OUTFIT',
   lucha: 'LUCHA OUTFIT',
   mariachi: 'MARIACHI OUTFIT',
+  golden: 'GOLDEN OUTFIT',
+  campeon: 'CAMPEON OUTFIT',
   nightmare: 'NIGHTMARE MODE',
 }
 
@@ -268,6 +292,11 @@ const ACH_DEFS: { id: string; name: string; desc: string }[] = [
   { id: 'nightmare', name: 'NIGHTMARE CLEARED', desc: 'Win a hunt on Nightmare.' },
   { id: 'mercado', name: 'MARKET RUN', desc: 'Win a hunt on El Mercado.' },
   { id: 'backstage', name: 'BACKSTAGE PASS', desc: 'Win a hunt on Backstage.' },
+  { id: 'afterparty', name: 'AFTERPARTY ANIMAL', desc: 'Win a hunt on Afterparty.' },
+  { id: 'bossrush', name: 'BOSS RUSH CHAMP', desc: 'Win a Boss Rush.' },
+  { id: 'endless', name: 'ENDLESS HUNTER', desc: 'Finish an Endless Hunt.' },
+  { id: 'goldentaco', name: 'GOLDEN TACO', desc: 'Find the hidden golden taco on a map.' },
+  { id: 'missions', name: 'DAILY HERO', desc: 'Finish all 3 daily missions in one day.' },
 ]
 
 // Daily Hunt medals: finish today's map under the time to earn one.
@@ -283,7 +312,7 @@ const MEDAL_EMOJI: Record<string, string> = { gold: '🥇', silver: '🥈', bron
 
 // Each classic Torta has her own name and color, so the five look different
 // even when they share a photo. The King Torta is gold and the Torta Pounder is blue.
-const TORTA_DEFS: { name: string; img: ImgKey; color: string; king?: boolean; pounder?: boolean; loca?: boolean; twins?: boolean; voice?: string }[] = [
+const TORTA_DEFS: { name: string; img: ImgKey; color: string; king?: boolean; pounder?: boolean; loca?: boolean; twins?: boolean; abuela?: boolean; voice?: string }[] = [
   { name: 'ROSITA', img: 'torta1', color: '#ff8cc6' },
   { name: 'VERÓNICA', img: 'torta2', color: '#7fe08a' },
   { name: 'DORITA', img: 'torta1', color: '#ffb648' },
@@ -293,6 +322,7 @@ const TORTA_DEFS: { name: string; img: ImgKey; color: string; king?: boolean; po
   { name: 'TORTA POUNDER', img: 'pounder', color: '#5fb0ff', pounder: true, voice: 'pounder' },
   { name: 'TORTA LOCA', img: 'torta2', color: '#ff5a3c', loca: true, voice: 'torta3' },
   { name: 'TORTA TWINS', img: 'torta1', color: '#b8ff5c', twins: true, voice: 'torta2' },
+  { name: 'TORTA ABUELA', img: 'torta2', color: '#e6b07a', abuela: true, voice: 'torta3' },
 ]
 
 // Each classic Torta gets her own voice: a pitch and a speed.
@@ -309,6 +339,9 @@ const KING_VOICE = { pitch: 0.5, rate: 0.85 }
 
 // The Torta Pounder: a full, flirty Latina voice. She has her own sayings.
 const POUNDER_VOICE = { pitch: 0.8, rate: 0.95 }
+
+// Torta Abuela: uses the torta3 clips with a lower, slower voice.
+const ABUELA_VOICE = { pitch: 0.78, rate: 0.88 }
 
 // What the Tortas tease TIT-TAR with when he gets close.
 const TAUNTS = [
@@ -350,6 +383,24 @@ const POUNDER_MATING_CALLS = [
   '¡Oink oink! ¡Burp! ¡Ay, papi, qué rico tocino!',
   '¡Burp! ¡Oye, Torta Pounder! ¡Ese tocino me pone loca!',
   '¡Oink! ¡Qué rico! ¡Burp! ¡Dame más bacon!',
+]
+
+// Daily missions: three small tasks each day, the same for everyone.
+interface MissionDef {
+  id: string
+  text: string
+  target: number
+  reward: number
+}
+const MISSION_DEFS: MissionDef[] = [
+  { id: 'catches', text: 'Catch 5 Tortas', target: 5, reward: 150 },
+  { id: 'snacks', text: 'Grab 8 snacks', target: 8, reward: 150 },
+  { id: 'tacos', text: 'Shoot 30 tacos', target: 30, reward: 150 },
+  { id: 'combo3', text: 'Reach a x3 combo', target: 1, reward: 150 },
+  { id: 'bacon2', text: 'Shoot 2 bacon slices', target: 2, reward: 150 },
+  { id: 'pinata', text: 'Break a piñata', target: 1, reward: 150 },
+  { id: 'nostroke', text: 'Win with no strokes', target: 1, reward: 200 },
+  { id: 'fast', text: 'Win in 1:30 or less', target: 1, reward: 200 },
 ]
 
 const TOWER_ACCENTS = ['#ff2d3d', '#ff9d2e', '#ffd34d', '#b44dff']
@@ -476,6 +527,29 @@ let achievements: Record<string, boolean> = {}
 let justAch: string[] = []
 let nextTortaId = 100 // id for small Tortas born from the Twins split
 let captionT = 0
+let goldenTaco: { x: number; y: number; taken: boolean; phase: number } | null = null
+let goldenFound = false // found the hidden golden taco once: unlocks the GOLDEN outfit
+let missionWin = false // finished all 3 daily missions once: unlocks the CAMPEON outfit
+let bossRush = false // Boss Rush toggle on the title screen
+let endlessHunt = false // Endless Hunt toggle on the title screen
+let runBossRush = false // true if the current run is Boss Rush
+let runEndless = false // true if the current run is Endless Hunt
+let bossStage = 0 // Boss Rush: 0 = King only, 1 = Pounder arrived, 2 = both caught
+let bossPending = false
+let bossSpawnT = 0
+let finalSlowT = 0 // slow-motion finish timer
+let finalFocus = { x: 0, y: 0 }
+let runId = '' // id of this run, so the world board replaces a re-saved name
+let runStartUnlocked: string[] = []
+let lastRunSeed = 0
+let challenge: { seed: number; by: string; score: number; timeMs: number } | null = null
+let runChallenge = false
+let challengeWon: boolean | null = null
+let missions: { day: string; progress: Record<string, number>; done: Record<string, boolean> } = { day: '', progress: {}, done: {} }
+let justMissions: string[] = []
+let worldBoard: { top: BoardRow[]; today: BoardRow[]; wins: number; players: number } | null = null
+let worldBoardState: 'idle' | 'loading' | 'ok' | 'off' = 'idle'
+let worldRank = 0
 const settings: Settings = {
   music: 1,
   voice: 1,
@@ -492,10 +566,36 @@ try {
   if (savedDiff === 'relaxed' || savedDiff === 'normal' || savedDiff === 'hard') difficulty = savedDiff
   else if (savedDiff === 'nightmare' && hardWin) difficulty = 'nightmare'
   const savedStage = localStorage.getItem('tittar-stage')
-  if (savedStage === 'festival' || savedStage === 'backstage' || savedStage === 'mercado') stage = savedStage
+  if (savedStage === 'festival' || savedStage === 'backstage' || savedStage === 'mercado' || savedStage === 'afterparty') stage = savedStage
   rushMode = localStorage.getItem('tittar-rush') === '1'
   timeAttack = localStorage.getItem('tittar-timeattack') === '1'
-  if (timeAttack) rushMode = false
+  bossRush = localStorage.getItem('tittar-bossrush') === '1'
+  endlessHunt = localStorage.getItem('tittar-endless') === '1'
+  goldenFound = localStorage.getItem('tittar-golden') === '1'
+  missionWin = localStorage.getItem('tittar-campeon') === '1'
+  if (timeAttack) {
+    rushMode = false
+    bossRush = false
+    endlessHunt = false
+  } else if (bossRush) {
+    rushMode = false
+    endlessHunt = false
+  } else if (endlessHunt) {
+    rushMode = false
+    bossRush = false
+  }
+  try {
+    const rawMissions = JSON.parse(localStorage.getItem('tittar-missions') || '{}') as { day?: unknown; progress?: unknown; done?: unknown }
+    if (rawMissions && typeof rawMissions === 'object') {
+      missions = {
+        day: typeof rawMissions.day === 'string' ? rawMissions.day : '',
+        progress: rawMissions.progress && typeof rawMissions.progress === 'object' ? (rawMissions.progress as Record<string, number>) : {},
+        done: rawMissions.done && typeof rawMissions.done === 'object' ? (rawMissions.done as Record<string, boolean>) : {},
+      }
+    }
+  } catch {
+    // ignore bad mission data
+  }
   backWin = localStorage.getItem('tittar-backwin') === '1'
   nightmareRound = Math.max(1, Math.floor(Number(localStorage.getItem('tittar-nmround') || '1')) || 1)
   const savedOutfit = localStorage.getItem('tittar-outfit')
@@ -525,6 +625,7 @@ try {
   best = 0
 }
 if (!outfitUnlocked(outfitId)) outfitId = 'classic'
+ensureMissions()
 
 // True when a gold Daily Hunt medal has been earned (unlocks the LUCHA outfit).
 function goldMedalEarned(): boolean {
@@ -532,18 +633,20 @@ function goldMedalEarned(): boolean {
 }
 
 // Is this outfit unlocked by best score, a Hard win, a gold medal or a Backstage win?
-function outfitUnlocked(id: string, scoreBest = best, wonHard = hardWin, hasGold = goldMedalEarned(), wonBack = backWin): boolean {
+function outfitUnlocked(id: string, scoreBest = best, wonHard = hardWin, hasGold = goldMedalEarned(), wonBack = backWin, hasGolden = goldenFound, hasMission = missionWin): boolean {
   const o = OUTFITS.find((x) => x.id === id)
   if (!o) return false
   if (o.hard) return wonHard
   if (o.gold) return hasGold
   if (o.backstage) return wonBack
+  if (o.golden) return hasGolden
+  if (o.mission) return hasMission
   return scoreBest >= o.need
 }
 
-// All unlock keys for a given best score, Hard win, gold medal and Backstage win.
-function unlockedKeys(scoreBest = best, wonHard = hardWin, hasGold = goldMedalEarned(), wonBack = backWin): string[] {
-  const keys = OUTFITS.filter((o) => (o.hard ? wonHard : o.gold ? hasGold : o.backstage ? wonBack : scoreBest >= o.need)).map((o) => o.id)
+// All unlock keys for a given best score, Hard win, gold medal, Backstage, golden taco and missions.
+function unlockedKeys(scoreBest = best, wonHard = hardWin, hasGold = goldMedalEarned(), wonBack = backWin, hasGolden = goldenFound, hasMission = missionWin): string[] {
+  const keys = OUTFITS.filter((o) => (o.hard ? wonHard : o.gold ? hasGold : o.backstage ? wonBack : o.golden ? hasGolden : o.mission ? hasMission : scoreBest >= o.need)).map((o) => o.id)
   if (wonHard) keys.push('nightmare')
   return keys
 }
@@ -1079,6 +1182,7 @@ const METAL_GAIN = 0.14 // hunt music volume: twice the old 0.07, so the band is
 let metalOn = false
 let metalStepIdx = 0
 let metalAcc = 0
+let metalStepLen = METAL_STEP // Afterparty plays the same band faster
 
 function metalKick(vol: number, delay = 0) {
   tone(160, 44, 0.09, 'sine', vol, delay)
@@ -1161,6 +1265,18 @@ const METAL_RIFF: [number, MetalNote, number, boolean][] = [
 ]
 const METAL_RIFF_BY_STEP = new Map<number, [MetalNote, number, boolean]>()
 for (const [step, chord, len, accent] of METAL_RIFF) METAL_RIFF_BY_STEP.set(step, [chord, len, accent])
+// AFTERPARTY: a second, brighter riff in A for the afterparty stage.
+const AFTERPARTY_RIFF: [number, MetalNote, number, boolean][] = [
+  [0, 'A', 1, false], [1, 'A', 1, false], [2, 'A', 1, false], [3, 'A', 1, false],
+  [4, 'A', 2, true], [6, 'C', 2, true],
+  [8, 'D', 1, false], [9, 'D', 1, false], [10, 'D', 1, false], [11, 'D', 1, false],
+  [12, 'C', 2, true], [14, 'A', 2, true],
+  [16, 'A', 1, false], [17, 'A', 1, false], [18, 'A', 1, false], [19, 'A', 1, false],
+  [20, 'G', 2, true], [22, 'F', 2, true],
+  [24, 'G', 2, true], [26, 'A', 2, true], [28, 'C', 2, true], [30, 'E', 2, true],
+]
+const AFTERPARTY_RIFF_BY_STEP = new Map<number, [MetalNote, number, boolean]>()
+for (const [step, chord, len, accent] of AFTERPARTY_RIFF) AFTERPARTY_RIFF_BY_STEP.set(step, [chord, len, accent])
 
 function metalTick() {
   const s = metalStepIdx
@@ -1171,9 +1287,9 @@ function metalTick() {
   if (s % 2 === 0) metalHat((s % 4 === 0 ? 0.055 : 0.04) * METAL_GAIN, 0.05)
   if (s === 0 || s === 16) metalCrash(0.14 * METAL_GAIN)
   // Guitar riff.
-  const n = METAL_RIFF_BY_STEP.get(s)
+  const n = (stage === 'afterparty' ? AFTERPARTY_RIFF_BY_STEP : METAL_RIFF_BY_STEP).get(s)
   if (n) {
-    const dur = n[1] * METAL_STEP * (n[2] ? 0.92 : 0.62)
+    const dur = n[1] * metalStepLen * (n[2] ? 0.92 : 0.62)
     metalChord(GTR_CHORDS[n[0]], Math.max(0.07, dur), (n[2] ? 0.16 : 0.1) * METAL_GAIN, !n[2])
   }
   metalStepIdx = (metalStepIdx + 1) % 32
@@ -1186,10 +1302,11 @@ function updateMetal(dt: number) {
     return
   }
   metalAcc += dt
+  metalStepLen = stage === 'afterparty' ? 60 / 206 / 4 : METAL_STEP
   let guard = 0
   withBus(metalBus, () => {
-    while (metalAcc >= METAL_STEP && guard < 6) {
-      metalAcc -= METAL_STEP
+    while (metalAcc >= metalStepLen && guard < 6) {
+      metalAcc -= metalStepLen
       metalTick()
       guard++
     }
@@ -1463,13 +1580,31 @@ const sfx = {
       tone(720, 1100, 0.14, 'square', 0.06, 0.1)
     })
   },
+  // Last Torta caught: a big rising cheer under the slow motion.
+  finalCatch: () => {
+    ;[392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.17, i * 0.07))
+    noiseBurst(0.5, 0.08, 0.1, 5200, 0.4)
+  },
+  // Hidden golden taco: bright coin-like sparkle.
+  golden: () => {
+    ;[1046, 1318, 1568, 2093].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.16, i * 0.07))
+  },
+  // Torta Abuela throws her heavy rolling pin.
+  rodilloThrow: () => {
+    if (barnSolo) return
+    withBus(worldBus, () => {
+      noiseBurst(0.18, 0.06, 0, 700, 1.2)
+      tone(320, 180, 0.12, 'triangle', 0.06)
+    })
+  },
 }
 
 // ---------- world generation ----------
 
 function resetWorld(seed?: number) {
-  // Daily Hunt passes its date seed here, so every player gets the same map.
-  const rng = mulberry32(seed ?? ((Math.random() * 1e9) | 0))
+  // Daily Hunt and challenge links pass a seed here, so every player gets the same map.
+  lastRunSeed = seed ?? ((Math.random() * 1e9) | 0)
+  const rng = mulberry32(lastRunSeed)
   obstacles = []
   items = []
   tacos = []
@@ -1494,6 +1629,15 @@ function resetWorld(seed?: number) {
   episodeCause = 'hunt'
   lastTimeRecord = false
   paused = false
+  goldenTaco = null
+  finalSlowT = 0
+  finalFocus = { x: player.x, y: player.y }
+  bossStage = 0
+  bossPending = false
+  bossSpawnT = 0
+  justMissions = []
+  worldRank = 0
+  challengeWon = null
   spicyT = 0
   boostT = 0
   shieldT = 0
@@ -1635,6 +1779,28 @@ function resetWorld(seed?: number) {
     for (let i = 0; i < 6; i++) {
       tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
     }
+  } else if (stage === 'afterparty') {
+    // AFTERPARTY: neon bar stands and glowing lanes around the dance floor.
+    for (let i = 0; i < 7; i++) {
+      const vertical = rng() < 0.35
+      if (vertical) tryPlace('wall', 58, 210 + rng() * 130, 10, i)
+      else tryPlace('wall', 240 + rng() * 150, 58, 10, i)
+    }
+    for (let i = 0; i < 6; i++) {
+      const vertical = rng() < 0.3
+      if (vertical) tryPlace('stand', 64, 200 + rng() * 110, 10, i)
+      else tryPlace('stand', 230 + rng() * 140, 64, 10, i)
+    }
+    for (let i = 0; i < 4; i++) {
+      tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
+    }
+    for (let i = 0; i < 4; i++) {
+      const vertical = rng() < 0.5
+      tryPlace('car', vertical ? 58 : 112, vertical ? 112 : 58, 4, Math.floor(rng() * CAR_TONES.length))
+    }
+    for (let i = 0; i < 8; i++) {
+      tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
+    }
   } else {
     for (let i = 0; i < 12; i++) {
       tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
@@ -1650,10 +1816,13 @@ function resetWorld(seed?: number) {
 
   // Tortas: far from TIT-TAR, spread out from each other, never inside a tower.
   // Nightmare endless rounds add one extra classic Torta for each round after the first.
-  const defs = [...TORTA_DEFS]
-  for (let e = 0; e < extraTortas; e++) {
-    const base = TORTA_DEFS[e % 5]
-    defs.push({ name: base.name, img: base.img, color: base.color, voice: `torta${(e % 5) + 1}` })
+  // Boss Rush starts with the King Torta only; the Torta Pounder comes next.
+  const defs = runBossRush ? [TORTA_DEFS.find((d) => d.king) ?? TORTA_DEFS[5]] : [...TORTA_DEFS]
+  if (!runBossRush) {
+    for (let e = 0; e < extraTortas; e++) {
+      const base = TORTA_DEFS[e % 5]
+      defs.push({ name: base.name, img: base.img, color: base.color, voice: `torta${(e % 5) + 1}` })
+    }
   }
   const tortaSpots: { x: number; y: number }[] = []
   for (let i = 0; i < defs.length; i++) {
@@ -1681,13 +1850,14 @@ function resetWorld(seed?: number) {
   }
   defs.forEach((def, i) => {
     const s = tortaSpots[i]
-    const voice = def.king ? KING_VOICE : def.pounder ? POUNDER_VOICE : TORTA_VOICES[i % TORTA_VOICES.length]
+    const voice = def.king ? KING_VOICE : def.pounder ? POUNDER_VOICE : def.abuela ? ABUELA_VOICE : TORTA_VOICES[i % TORTA_VOICES.length]
     tortas.push({
       id: i,
       name: def.name,
       img: def.img,
       king: !!def.king,
       pounder: !!def.pounder,
+      abuela: !!def.abuela,
       loca: !!def.loca,
       twins: !!def.twins,
       small: false,
@@ -1788,8 +1958,23 @@ function resetWorld(seed?: number) {
     }
   }
 
+  // Hidden golden taco: one per map, away from the start. Walk into it or shoot it.
+  if (!tutorial) {
+    for (let tries = 0; tries < 600; tries++) {
+      const x = 140 + rng() * (WORLD_W - 280)
+      const y = 140 + rng() * (WORLD_H - 280)
+      if (Math.hypot(x - player.x, y - player.y) < 520) continue
+      if (hitsObstacle(x, y, 36)) continue
+      if (tortas.some((t) => Math.hypot(t.x - x, t.y - y) < 140)) continue
+      if (pinatas.some((p) => Math.hypot(p.x - x, p.y - y) < 180)) continue
+      goldenTaco = { x, y, taken: false, phase: rng() * TAU }
+      break
+    }
+  }
+
   // Tutorial: a calm practice world with one Torta and two snacks close to TIT-TAR.
   if (tutorial) {
+    goldenTaco = null
     tortas.splice(1)
     const t0 = tortas[0]
     if (t0) {
@@ -1842,8 +2027,29 @@ function spawnParticles(x: number, y: number, colors: string[], n: number, speed
   }
 }
 
-function addText(x: number, y: number, text: string, color: string) {
-  texts.push({ x, y, text, color, life: 1.2, max: 1.2 })
+// Confetti burst: bright paper bits that fall for a moment.
+function spawnConfetti(x: number, y: number, n = 36) {
+  const colors = ['#ffd34d', '#ff5fd2', '#5fe0e0', '#7fe08a', '#ff8cc6', '#ffffff', '#ff9d2e']
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU
+    const v = 140 + Math.random() * 240
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 130,
+      life: 0.9 + Math.random() * 0.8,
+      max: 1.7,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      size: 4 + Math.random() * 5,
+      confetti: true,
+      spin: Math.random() * TAU,
+    })
+  }
+}
+
+function addText(x: number, y: number, text: string, color: string, big = false) {
+  texts.push({ x, y, text, color, life: big ? 1.6 : 1.2, max: big ? 1.6 : 1.2, big })
 }
 
 // Captions option: show each spoken line as text at the bottom of the screen.
@@ -1880,6 +2086,7 @@ function shoot() {
       wide,
     })
   }
+  missionAdd('tacos', angles.length)
   const dx = Math.cos(player.aim)
   const dy = Math.sin(player.aim)
   spawnParticles(player.x + dx * 48, player.y - 12 + dy * 46, spicyT > 0 ? ['#ff6b2c', '#ffd84d', '#ff2d2d'] : ['#ffe066', '#f7b733'], 3, 70)
@@ -1931,6 +2138,7 @@ function speakTorta(t: Torta, suffix: string, text: string, maxQueued = 2) {
 function collectItem(item: Item) {
   item.taken = true
   inv[item.kind]++
+  missionAdd('snacks', 1)
   score += 50
   // Every snack gives a power-up and resets the hunt timer.
   if (item.kind === 'cheetos') spicyT = SPICY_TIME
@@ -1967,6 +2175,7 @@ function collectItem(item: Item) {
 
 // Number of Tortas still needed to win: Torta Twins removed from the count after she splits.
 function catchTotal(): number {
+  if (runBossRush) return 2 // Boss Rush: King Torta, then Torta Pounder
   let n = 0
   for (const t of tortas) if (!t.split) n++
   return n
@@ -1989,6 +2198,7 @@ function splitTwins(t: Torta) {
       loca: false,
       king: false,
       pounder: false,
+      abuela: false,
       split: false,
       caught: false,
       discovered: true,
@@ -2056,7 +2266,104 @@ function breakPinata(index: number) {
   addText(p.x, p.y - 60, '¡PIÑATA ROTA!', '#ffd34d')
   addText(p.x, p.y - 88, 'FREE SNACK!', '#fff3c4')
   score += 100
+  missionAdd('pinata', 1)
   sfx.pinata()
+}
+
+// Slow-motion finish: the last catch zooms in and slows the world for a moment.
+function startFinalSlow(x: number, y: number) {
+  finalSlowT = FINAL_SLOW_TIME
+  finalFocus = { x, y }
+  addText(player.x, player.y - 150, 'SLOW-MO FINISH!', '#ffd34d', true)
+  sfx.finalCatch()
+  spawnConfetti(x, y - 20, 46)
+}
+
+// The hidden golden taco: +250 and a short timer boost. The first find unlocks the GOLDEN outfit.
+function collectGoldenTaco() {
+  const g = goldenTaco
+  if (!g || g.taken) return
+  g.taken = true
+  score += GOLDEN_BONUS
+  if (runTimeAttack) taTime += 8
+  else huntT = Math.max(huntT, huntLimit)
+  spawnParticles(g.x, g.y - 10, ['#ffd700', '#ffe066', '#fff3c4', '#ffb648'], 26, 250, true)
+  spawnConfetti(g.x, g.y - 20, 44)
+  addText(g.x, g.y - 76, `¡TACO DORADO! +${GOLDEN_BONUS}`, '#ffd84d', true)
+  if (!goldenFound) {
+    goldenFound = true
+    try {
+      localStorage.setItem('tittar-golden', '1')
+    } catch {
+      // ignore storage failures
+    }
+    unlockAch('goldentaco')
+    addText(g.x, g.y - 116, 'SECRET UNLOCKED: GOLDEN OUTFIT!', '#ffe066')
+  } else {
+    addText(g.x, g.y - 116, 'SECRET FOUND!', '#fff3c4')
+  }
+  sfx.golden()
+}
+
+// Boss Rush round 2: the Torta Pounder arrives at a free spot.
+function spawnBossTorta() {
+  const def = TORTA_DEFS.find((d) => d.pounder) ?? TORTA_DEFS[6]
+  let x = WORLD_W / 2 + 420
+  let y = WORLD_H / 2
+  for (let tries = 0; tries < 500; tries++) {
+    const tx = 160 + Math.random() * (WORLD_W - 320)
+    const ty = 160 + Math.random() * (WORLD_H - 320)
+    const dist = Math.hypot(tx - player.x, ty - player.y)
+    if (dist < 520 || dist > 1500) continue
+    if (hitsObstacle(tx, ty, 52)) continue
+    x = tx
+    y = ty
+    break
+  }
+  const t: Torta = {
+    id: nextTortaId++,
+    name: def.name,
+    img: def.img,
+    color: def.color,
+    king: false,
+    pounder: true,
+    abuela: false,
+    voiceKey: 'pounder',
+    x,
+    y,
+    tx: x,
+    ty: y,
+    caught: false,
+    discovered: true,
+    wanderT: 0,
+    bubble: POUNDER_LINES[1],
+    bubbleT: 2,
+    tauntT: 2 + Math.random(),
+    lastLine: 1,
+    bob: Math.random() * TAU,
+    voicePitch: POUNDER_VOICE.pitch,
+    voiceRate: POUNDER_VOICE.rate,
+    excitedT: 0,
+    specialT: 999,
+    chargeT: 1.8,
+    chargeTime: 0,
+    chargeVx: 0,
+    chargeVy: 0,
+    loca: false,
+    twins: false,
+    small: false,
+    split: false,
+    respawnT: 0,
+  }
+  resolveObstacles(t, 32)
+  t.tx = t.x
+  t.ty = t.y
+  tortas.push(t)
+  spawnParticles(t.x, t.y - 30, ['#5fb0ff', '#bfe4ff', '#ffd34d'], 26, 250, true)
+  spawnConfetti(t.x, t.y - 20, 36)
+  addText(t.x, t.y - 104, '¡TORTA POUNDER!', '#5fb0ff', true)
+  sfx.pound()
+  speakTorta(t, 'taunt-1', POUNDER_LINES[1])
 }
 
 function hitTorta(t: Torta) {
@@ -2074,13 +2381,15 @@ function hitTorta(t: Torta) {
     t.bubbleT = 0
     if (firstCatchAt < 0) firstCatchAt = elapsed
     caughtCount++
-    if (!runTimeAttack) huntT = huntLimit
+    missionAdd('catches', 1)
+    if (!runTimeAttack && !runEndless) huntT = huntLimit
     // Combo: catch Tortas within COMBO_WINDOW seconds of each other.
     combo = comboT > 0 ? combo + 1 : 1
     comboT = COMBO_WINDOW
     bestCombo = Math.max(bestCombo, combo)
     if (combo >= 5) unlockAch('combo5')
     const mult = Math.min(combo, COMBO_MAX)
+    if (combo >= 3) missionAdd('combo3', 1)
     const pts = 500 * mult
     score += pts
     // Catch reward: a short shield and a little speed boost.
@@ -2090,15 +2399,19 @@ function hitTorta(t: Torta) {
     if (t.king) kingBonus = true
     if (t.pounder) pounderBonus = true
     spawnParticles(t.x, t.y - 10, ['#ff6fb5', '#ff9ccf', '#ffd34d', '#ff4757'], 18, 230, true)
-    addText(t.x, t.y - 72, `¡TORTA ATRAPADA! +${pts}`, '#ff9ccf')
-    if (mult > 1) addText(t.x, t.y - 98, `COMBO x${mult}!`, '#ffd34d')
-    if (t.king) addText(t.x, t.y - 124, `KING BONUS +${KING_BONUS}`, '#ffd34d')
-    else if (t.pounder) addText(t.x, t.y - 124, `POUNDER BONUS +${POUNDER_BONUS}`, '#5fb0ff')
+    spawnConfetti(t.x, t.y - 24, 34)
+    addText(t.x, t.y - 72, `¡TORTA ATRAPADA! +${pts}`, '#ff9ccf', true)
+    if (mult > 1) addText(t.x, t.y - 108, `COMBO x${mult}!`, '#ffd34d')
+    if (t.king) addText(t.x, t.y - 140, `KING BONUS +${KING_BONUS}`, '#ffd34d')
+    else if (t.pounder) addText(t.x, t.y - 140, `POUNDER BONUS +${POUNDER_BONUS}`, '#5fb0ff')
     bumpStat('tortas')
     sfx.catchTorta()
     speakTorta(t, 'aypapi', '¡Ay, papi!')
     speakTitClip('tit-catch', '¡Torta Atrapada! ¡Sí!', 0.64, 1.05)
-    if (runTimeAttack) {
+    if (runEndless) {
+      // Endless Hunt: she comes back after a short pause. The hunt ends when the snack timer runs out.
+      t.respawnT = 1.6
+    } else if (runTimeAttack) {
       // Time Attack: no win; she comes back after a short pause.
       t.respawnT = 2.4
     } else if (tutorial) {
@@ -2106,9 +2419,25 @@ function hitTorta(t: Torta) {
       tutorialStep = 4
       tutorialDoneT = 1.9
       renderTutorialHint()
+    } else if (runBossRush) {
+      // Boss Rush: catch the King Torta first, then the Torta Pounder arrives.
+      if (t.king && bossStage === 0) {
+        bossStage = 1
+        bossPending = true
+        bossSpawnT = BOSS_SPAWN_DELAY
+        addText(t.x, t.y - 150, 'ROUND 2: TORTA POUNDER!', '#5fb0ff', true)
+        spawnConfetti(t.x, t.y - 30, 44)
+        sfx.power()
+      } else if (t.pounder) {
+        bossStage = 2
+        catchSpan = elapsed - firstCatchAt
+        winIn = 1.4
+        startFinalSlow(t.x, t.y)
+      }
     } else if (caughtCount >= catchTotal()) {
       catchSpan = elapsed - firstCatchAt
       winIn = 1.4
+      startFinalSlow(t.x, t.y)
     }
   } else {
     const missing: string[] = []
@@ -2148,6 +2477,7 @@ function updateFx(dt: number) {
     p.vx *= 1 - 2.4 * dt
     p.vy *= 1 - 2.4 * dt
     if (p.heart) p.vy -= 30 * dt
+    if (p.confetti) p.vy += 190 * dt
     p.life -= dt
     if (p.life <= 0) particles.splice(i, 1)
   }
@@ -2244,6 +2574,7 @@ function shootBacon(index: number) {
   spawnParticles(b.x, b.y, ['#ff6b4a', '#ffd0a6', '#b8452a', '#7a2d18'], 18, 230, true)
   addText(b.x, b.y - 46, '¡TOCINO MUERTO!', '#ffb37a')
   sfx.baconPop()
+  missionAdd('bacon2', 1)
   exciteTortas()
 }
 
@@ -2281,6 +2612,14 @@ let voiceElementPlays = 0
 function voiceSource(id: string): Torta | undefined {
   if (id.startsWith('tit-') || id === 'intro') return undefined
   const key = id.split('-')[0]
+  // Torta Loca and Torta Abuela share the torta3 clips: prefer the nearest one still in play.
+  const live = tortas.filter((t) => t.voiceKey === key && !t.caught && !t.split)
+  if (live.length === 1) return live[0]
+  if (live.length > 1) {
+    return live.reduce((a, b) =>
+      Math.hypot(a.x - player.x, a.y - player.y) <= Math.hypot(b.x - player.x, b.y - player.y) ? a : b,
+    )
+  }
   return tortas.find((t) => t.voiceKey === key)
 }
 
@@ -2549,8 +2888,12 @@ function pickWanderTarget(t: Torta) {
   t.ty = t.y
 }
 
-function update(dt: number) {
+function update(rawDt: number) {
   if (paused) return
+  // Final slow motion: the world runs at about a quarter speed for a moment while the camera zooms in.
+  const slow = finalSlowT > 0
+  if (slow) finalSlowT = Math.max(0, finalSlowT - rawDt)
+  const dt = slow ? rawDt * 0.22 : rawDt
   animTime += dt
   updateFx(dt)
   updateCaptions(dt)
@@ -2562,6 +2905,13 @@ function update(dt: number) {
   if (barnSoloHold > 0) barnSoloHold -= dt
   if (chanclaSlowT > 0) chanclaSlowT -= dt
   if (kingSafeT > 0) kingSafeT -= dt
+  if (bossPending) {
+    bossSpawnT -= dt
+    if (bossSpawnT <= 0) {
+      bossPending = false
+      spawnBossTorta()
+    }
+  }
   // Power-up timers and the combo window.
   if (spicyT > 0) spicyT -= dt
   if (boostT > 0) boostT -= dt
@@ -2609,7 +2959,7 @@ function update(dt: number) {
     }
   }
 
-  if (runTimeAttack || caughtCount < catchTotal()) elapsed += dt
+  if (runTimeAttack || runEndless || caughtCount < catchTotal()) elapsed += dt
 
   // --- hunt timer: a snack every HUNT_LIMIT seconds, or TIT-TAR strokes out ---
   if (episodeT > 0) {
@@ -2630,6 +2980,11 @@ function update(dt: number) {
   } else if (winIn <= 0 && !runTimeAttack && !tutorial) {
     huntT -= dt
     if (huntT <= 0) {
+      if (runEndless) {
+        // Endless Hunt: the snack timer running out ends the hunt.
+        finishRun()
+        return
+      }
       if (!startEpisode('hunt')) huntT = huntLimit // the shield blocked the stroke
     }
     // Low-timer warning: heartbeat, flashing monitor and TIT-TAR's own warning line.
@@ -2707,6 +3062,11 @@ function update(dt: number) {
     }
   }
 
+  // --- hidden golden taco: walk into it to grab it ---
+  if (goldenTaco && !goldenTaco.taken && episodeT <= 0 && winIn <= 0) {
+    if (Math.hypot(player.x - goldenTaco.x, player.y - goldenTaco.y - 8) < player.r + 28) collectGoldenTaco()
+  }
+
   // --- aim and fire ---
   const touching = touch.id >= 0 || fireHeld
   const autoTarget = touching ? pickAutoTarget() : null
@@ -2762,6 +3122,10 @@ function update(dt: number) {
         }
       }
     }
+    if (!dead && goldenTaco && !goldenTaco.taken && Math.hypot(goldenTaco.x - tc.x, goldenTaco.y - tc.y) < 34 * wideMul) {
+      collectGoldenTaco()
+      dead = true
+    }
     if (!dead) {
       for (const t of tortas) {
         if (t.caught || t.split) continue
@@ -2798,12 +3162,12 @@ function update(dt: number) {
     const c = chanclas[i]
     c.x += c.vx * dt
     c.y += c.vy * dt
-    c.rot += dt * 14
+    c.rot += dt * (c.pin ? 9 : 14)
     c.life -= dt
     let dead = c.life <= 0 || c.x < 20 || c.y < 20 || c.x > WORLD_W - 20 || c.y > WORLD_H - 20 || hitsObstacle(c.x, c.y, 9)
     // The barn is the safe space: a chancla cannot hit TIT-TAR there.
     if (!dead && episodeT <= 0 && winIn <= 0 && barnJoyT <= 0) {
-      if (Math.hypot(player.x - c.x, player.y - c.y - 12) < player.r + 14) {
+      if (Math.hypot(player.x - c.x, player.y - c.y - 12) < player.r + (c.pin ? 24 : 14)) {
         dead = true
         if (shieldT > 0) {
           shieldT = 0
@@ -2811,9 +3175,14 @@ function update(dt: number) {
           addText(player.x, player.y - 126, '¡SHIELD! ¡ESCUDO!', '#6ed0ff')
           sfx.shieldBreak()
         } else {
-          chanclaSlowT = CHANCLA_SLOW_TIME
-          spawnParticles(player.x, player.y - 30, ['#ffd34d', '#f7b733', '#ff6b6b'], 10, 170)
-          addText(player.x, player.y - 126, '¡AY, LA CHANCLA!', '#ffd34d')
+          chanclaSlowT = c.pin ? PIN_SLOW_TIME : CHANCLA_SLOW_TIME
+          if (c.pin) {
+            spawnParticles(player.x, player.y - 30, ['#e6b07a', '#8a4b22', '#ffd34d'], 12, 190)
+            addText(player.x, player.y - 126, '¡RODILLAZO!', '#e6b07a')
+          } else {
+            spawnParticles(player.x, player.y - 30, ['#ffd34d', '#f7b733', '#ff6b6b'], 10, 170)
+            addText(player.x, player.y - 126, '¡AY, LA CHANCLA!', '#ffd34d')
+          }
           sfx.chanclaHit()
         }
       }
@@ -2827,7 +3196,7 @@ function update(dt: number) {
     if (t.bubbleT > 0) t.bubbleT -= dt
     if (t.caught) {
       // Time Attack: a caught Torta comes back after a short pause for more points.
-      if (runTimeAttack && t.respawnT > 0) {
+      if ((runTimeAttack || runEndless) && t.respawnT > 0) {
         t.respawnT -= dt
         if (t.respawnT <= 0) respawnTorta(t)
       }
@@ -2912,25 +3281,29 @@ function update(dt: number) {
       }
     }
 
-    // Classic Tortas' special move: throw a chancla at TIT-TAR.
+    // Classic Tortas throw a chancla; TORTA ABUELA throws a heavy rolling pin from farther away.
     if (!t.king && !t.pounder && !t.loca && !t.twins && !t.small && !tutorial) {
       t.specialT -= dt
+      const pin = t.abuela
       if (t.specialT <= 0) {
-        if (t.discovered && d < 430 && d > 60 && episodeT <= 0 && winIn <= 0 && barnJoyT <= 0 && !barnSolo) {
+        if (t.discovered && d < (pin ? ABUELA_RANGE : 430) && d > 60 && episodeT <= 0 && winIn <= 0 && barnJoyT <= 0 && !barnSolo) {
           const cl = Math.hypot(player.x - t.x, player.y - t.y) || 1
           const sx = t.x + ((player.x - t.x) / cl) * 26
           const sy = t.y - 20 + ((player.y - t.y) / cl) * 26
+          const sp = pin ? PIN_SPEED : CHANCLA_SPEED
           chanclas.push({
             x: sx,
             y: sy,
-            vx: ((player.x - t.x) / cl) * CHANCLA_SPEED,
-            vy: ((player.y - t.y) / cl) * CHANCLA_SPEED,
+            vx: ((player.x - t.x) / cl) * sp,
+            vy: ((player.y - t.y) / cl) * sp,
             rot: Math.random() * TAU,
-            life: CHANCLA_LIFE,
+            life: pin ? PIN_LIFE : CHANCLA_LIFE,
+            pin,
           })
-          addText(t.x, t.y - 94, '¡TOMA CHANCLA!', t.color)
-          sfx.chanclaThrow()
-          t.specialT = 4.2 + Math.random() * 2.4
+          addText(t.x, t.y - 94, pin ? '¡TOMA RODILLO!' : '¡TOMA CHANCLA!', t.color)
+          if (pin) sfx.rodilloThrow()
+          else sfx.chanclaThrow()
+          t.specialT = pin ? 5.4 + Math.random() * 2.6 : 4.2 + Math.random() * 2.4
         } else {
           t.specialT = 0.6
         }
@@ -3064,7 +3437,7 @@ function update(dt: number) {
 
   // --- win ---
   if (winIn > 0) {
-    winIn -= dt
+    winIn -= rawDt
     if (winIn <= 0) finishRun()
   }
 }
@@ -3082,7 +3455,11 @@ function finishRun() {
   } catch {
     // speech is optional
   }
-  const beforeKeys = unlockedKeys()
+  // Daily missions for a finished hunt: clean heart and fast win.
+  if (!runTimeAttack && !runEndless && !tutorial) {
+    if (strokes === 0) missionAdd('nostroke', 1)
+    if (elapsed <= 90) missionAdd('fast', 1)
+  }
   // A Backstage win unlocks the MARIACHI outfit. A gold Daily medal unlocks LUCHA (below).
   if (stage === 'backstage' && !backWin) {
     backWin = true
@@ -3093,8 +3470,8 @@ function finishRun() {
     }
   }
   // Bonuses: time bonus, no-stroke run, King and Pounder catches.
-  // Time Attack has no time bonus: it is a pure 90 second score chase.
-  if (runTimeAttack) {
+  // Time Attack and Endless Hunt have no time bonus: they are pure score chases.
+  if (runTimeAttack || runEndless) {
     lastBonus = 0
     noStrokeBonus = false
     lastBonusTotal = (kingBonus ? KING_BONUS : 0) + (pounderBonus ? POUNDER_BONUS : 0)
@@ -3113,7 +3490,7 @@ function finishRun() {
     }
   }
   lastTimeRecord = false
-  if (!runTimeAttack && (!bestTime || elapsed < bestTime)) {
+  if (!runTimeAttack && !runEndless && (!bestTime || elapsed < bestTime)) {
     bestTime = elapsed
     lastTimeRecord = true
     try {
@@ -3147,8 +3524,8 @@ function finishRun() {
       }
     }
   }
-  // Achievements for this run (Time Attack does not earn hunt achievements).
-  if (!runTimeAttack) {
+  // Achievements for this run (Time Attack and Endless Hunt do not earn hunt achievements).
+  if (!runTimeAttack && !runEndless) {
     unlockAch('first')
     if (strokes === 0) unlockAch('nostroke')
     if (elapsed <= 60) unlockAch('speed')
@@ -3156,12 +3533,22 @@ function finishRun() {
     if (difficulty === 'nightmare') unlockAch('nightmare')
     if (stage === 'mercado') unlockAch('mercado')
     if (stage === 'backstage') unlockAch('backstage')
+    if (stage === 'afterparty') unlockAch('afterparty')
+    if (runBossRush) unlockAch('bossrush')
     if (lastMedal && lastMedal.key === 'gold') unlockAch('gold')
   }
-  justUnlocked = unlockedKeys().filter((k) => !beforeKeys.includes(k))
+  if (runEndless) unlockAch('endless')
+  justUnlocked = unlockedKeys().filter((k) => !runStartUnlocked.includes(k))
+  // Challenge link: compare this run with the friend's score.
+  challengeWon = null
+  if (runChallenge && challenge) {
+    challengeWon = score > challenge.score || (score === challenge.score && Math.round(elapsed * 100) < challenge.timeMs)
+  }
   // Top 10 score table: ask for initials when the score qualifies.
   lastSavedName = ''
   pendingScore = scores.length < 10 || score > scores[scores.length - 1].score ? { score, time: elapsed, mode: modeLabel(), date: todayKey() } : null
+  // World leaderboard on the shared link: every completed hunt (not Time Attack or Endless).
+  if (!runTimeAttack && !runEndless && !tutorial) void submitWorldWin(lastName, score, elapsed, modeLabel())
   sfx.win()
   speakTitClip('tit-win', '¡Tortas Cazadas! I Am The Greatest!', 0.62, 1.0, 1)
   captionT = 0
@@ -3177,7 +3564,8 @@ function finishRun() {
 function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number) {
   const backstage = stage === 'backstage'
   const mercado = stage === 'mercado'
-  ctx.fillStyle = backstage ? '#1c1b27' : mercado ? '#30261f' : '#29242b' // backstage, market or trampled festival field
+  const afterparty = stage === 'afterparty'
+  ctx.fillStyle = afterparty ? '#17122b' : backstage ? '#1c1b27' : mercado ? '#30261f' : '#29242b' // afterparty, backstage, market or festival field
   ctx.fillRect(left, top, right - left, bottom - top)
 
   // Grass tufts and pebbles on the festival field, tape marks on the backstage floor.
@@ -3192,7 +3580,15 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
       const h = hash2(gx, gy)
       const x = gx * cell + hash2(gx + 7, gy) * cell
       const y = gy * cell + hash2(gx, gy + 11) * cell
-      if (backstage) {
+      if (afterparty) {
+        // neon dance-floor tiles and glowing strips
+        ctx.fillStyle = h < 0.5 ? '#221a40' : '#120e24'
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(h * 1.6)
+        ctx.fillRect(-18, -2, 36, 4)
+        ctx.restore()
+      } else if (backstage) {
         ctx.fillStyle = h < 0.3 ? '#262435' : '#15141f'
         ctx.save()
         ctx.translate(x, y)
@@ -3224,16 +3620,16 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
 
   // Roads.
   for (const r of ROAD_RECTS) {
-    ctx.fillStyle = backstage ? '#2a2c3c' : mercado ? '#4a4036' : '#3a3f49'
+    ctx.fillStyle = afterparty ? '#2b2250' : backstage ? '#2a2c3c' : mercado ? '#4a4036' : '#3a3f49'
     ctx.fillRect(r.x, r.y, r.w, r.h)
   }
-  ctx.strokeStyle = backstage ? '#55587a' : mercado ? '#8a7a5c' : '#5d626c'
+  ctx.strokeStyle = afterparty ? '#7b5cff' : backstage ? '#55587a' : mercado ? '#8a7a5c' : '#5d626c'
   ctx.lineWidth = 4
   ctx.strokeRect(-6, WORLD_H / 2 - ROAD / 2, WORLD_W + 12, ROAD)
   ctx.strokeRect(WORLD_W / 2 - ROAD / 2, -6, ROAD, WORLD_H + 12)
 
   // Dashed center lines.
-  ctx.strokeStyle = backstage ? 'rgba(255,180,72,0.8)' : mercado ? 'rgba(255,220,160,0.65)' : 'rgba(232,195,65,0.75)'
+  ctx.strokeStyle = afterparty ? 'rgba(255,95,210,0.8)' : backstage ? 'rgba(255,180,72,0.8)' : mercado ? 'rgba(255,220,160,0.65)' : 'rgba(232,195,65,0.75)'
   ctx.lineWidth = 6
   ctx.setLineDash([34, 30])
   ctx.beginPath()
@@ -3247,16 +3643,16 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
   // Plaza at the crossroads.
   const px = WORLD_W / 2
   const py = WORLD_H / 2
-  ctx.fillStyle = backstage ? '#463b55' : mercado ? '#7a5a3a' : '#7c6850'
+  ctx.fillStyle = afterparty ? '#3a2a66' : backstage ? '#463b55' : mercado ? '#7a5a3a' : '#7c6850'
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R, 0, TAU)
   ctx.fill()
-  ctx.strokeStyle = backstage ? '#d9c7ff' : mercado ? '#f0d29a' : '#d9c39a'
+  ctx.strokeStyle = afterparty ? '#ff7ad9' : backstage ? '#d9c7ff' : mercado ? '#f0d29a' : '#d9c39a'
   ctx.lineWidth = 10
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R - 8, 0, TAU)
   ctx.stroke()
-  ctx.strokeStyle = backstage ? 'rgba(217,199,255,0.35)' : mercado ? 'rgba(240,210,154,0.35)' : 'rgba(217,195,154,0.35)'
+  ctx.strokeStyle = afterparty ? 'rgba(255,122,217,0.35)' : backstage ? 'rgba(217,199,255,0.35)' : mercado ? 'rgba(240,210,154,0.35)' : 'rgba(217,195,154,0.35)'
   ctx.lineWidth = 3
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R * 0.58, 0, TAU)
@@ -3265,7 +3661,7 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
     const a = (i / 12) * TAU
     const bx = px + Math.cos(a) * (PLAZA_R - 34)
     const by = py + Math.sin(a) * (PLAZA_R - 34)
-    ctx.fillStyle = backstage ? (i % 2 ? '#6ed0ff' : '#ff8cc6') : mercado ? (i % 2 ? '#ffd34d' : '#7fe08a') : i % 2 ? '#ffcf5e' : '#ff8c5a'
+    ctx.fillStyle = afterparty ? (i % 2 ? '#5fe0e0' : '#ff5fd2') : backstage ? (i % 2 ? '#6ed0ff' : '#ff8cc6') : mercado ? (i % 2 ? '#ffd34d' : '#7fe08a') : i % 2 ? '#ffcf5e' : '#ff8c5a'
     ctx.beginPath()
     ctx.arc(bx, by, 6, 0, TAU)
     ctx.fill()
@@ -3466,6 +3862,7 @@ function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, 
   const py = WORLD_H / 2
   const backstage = stage === 'backstage'
   const mercado = stage === 'mercado'
+  const afterparty = stage === 'afterparty'
   // Mosh pit at the main stage: dark floor with big painted lettering.
   if (px + PLAZA_R > left && px - PLAZA_R < right && py + PLAZA_R > top && py - PLAZA_R < bottom) {
     ctx.save()
@@ -3502,16 +3899,16 @@ function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, 
       }
     }
     arcText(
-      backstage ? 'BACKSTAGE BASH' : mercado ? 'EL MERCADO' : 'HEAVY METAL FESTIVAL',
+      afterparty ? 'AFTERPARTY' : backstage ? 'BACKSTAGE BASH' : mercado ? 'EL MERCADO' : 'HEAVY METAL FESTIVAL',
       PLAZA_R - 48,
       22,
-      backstage ? 'rgba(110,208,255,0.92)' : mercado ? 'rgba(255,214,120,0.92)' : 'rgba(255,120,60,0.92)',
+      afterparty ? 'rgba(110,224,255,0.95)' : backstage ? 'rgba(110,208,255,0.92)' : mercado ? 'rgba(255,214,120,0.92)' : 'rgba(255,120,60,0.92)',
     )
     ctx.font = '900 28px "Arial Black", Impact, sans-serif'
-    ctx.fillStyle = backstage ? 'rgba(255,140,200,0.9)' : mercado ? 'rgba(255,170,120,0.9)' : 'rgba(255,211,77,0.85)'
+    ctx.fillStyle = afterparty ? 'rgba(255,140,220,0.92)' : backstage ? 'rgba(255,140,200,0.9)' : mercado ? 'rgba(255,170,120,0.9)' : 'rgba(255,211,77,0.85)'
     ctx.strokeStyle = 'rgba(16,6,10,0.85)'
     ctx.lineWidth = 4.5
-    const lowLabel = backstage ? 'CREW ONLY' : mercado ? 'SNACK ALLEYS' : 'MOSH PIT'
+    const lowLabel = afterparty ? 'NEON ALLEY' : backstage ? 'CREW ONLY' : mercado ? 'SNACK ALLEYS' : 'MOSH PIT'
     ctx.strokeText(lowLabel, px, py + PLAZA_R * 0.62)
     ctx.fillText(lowLabel, px, py + PLAZA_R * 0.62)
     ctx.restore()
@@ -3540,6 +3937,10 @@ function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, 
       if (mercado) {
         if (h < 0.34) drawFestTent(ctx, x, y, h)
         else if (h < 0.44) drawTorch(ctx, x, y, time, h)
+      } else if (afterparty) {
+        if (h < 0.3) drawSpeakerStack(ctx, x, y, time)
+        else if (h < 0.56) drawTorch(ctx, x, y, time, h)
+        else if (h < 0.66) drawBannerPole(ctx, x, y, h)
       } else if (h < 0.16) {
         // a small group of fans throwing the horns
         for (let i = 0; i < 4; i++) {
@@ -3990,6 +4391,49 @@ function drawItems(ctx: CanvasRenderingContext2D, time: number) {
     drawSnackArt(ctx, it.kind, it.x, it.y, bob)
     ctx.restore()
   }
+}
+
+// The hidden golden taco: a glowing gold taco with sparkles.
+function drawGoldenTaco(ctx: CanvasRenderingContext2D, time: number) {
+  const g = goldenTaco
+  if (!g || g.taken) return
+  const bob = Math.sin(time * 3 + g.phase) * 4
+  const pulse = 0.5 + 0.5 * Math.sin(time * 5 + g.phase)
+  ctx.save()
+  ctx.strokeStyle = `rgba(255,215,0,${(0.35 + pulse * 0.35).toFixed(2)})`
+  ctx.lineWidth = 3
+  ctx.setLineDash([8, 7])
+  ctx.beginPath()
+  ctx.ellipse(g.x, g.y + 24, 34 + pulse * 4, 13, 0, 0, TAU)
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.shadowColor = '#ffd700'
+  ctx.shadowBlur = 26 + pulse * 14
+  ctx.translate(g.x, g.y + bob)
+  ctx.rotate(Math.sin(time * 2 + g.phase) * 0.16)
+  ctx.fillStyle = '#ffd84d'
+  ctx.strokeStyle = '#8a5a00'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(0, 2, 22, 0, Math.PI)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#7fe08a'
+  ctx.fillRect(-14, 0, 7, 5)
+  ctx.fillStyle = '#d9382b'
+  ctx.fillRect(-3, -1, 7, 6)
+  ctx.fillStyle = '#fff3c4'
+  ctx.fillRect(8, 1, 6, 5)
+  ctx.fillStyle = '#fffbe0'
+  for (let i = 0; i < 4; i++) {
+    const a = time * 1.8 + g.phase + i * 1.57
+    const r = 32 + pulse * 5
+    ctx.beginPath()
+    ctx.arc(Math.cos(a) * r, Math.sin(a) * r * 0.6 - 4, 2 + (i % 2), 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
 }
 
 function drawSnackIcon(ctx: CanvasRenderingContext2D, kind: ItemKind, x: number, y: number, alpha: number) {
@@ -4523,6 +4967,31 @@ function drawChanclas(ctx: CanvasRenderingContext2D) {
     ctx.save()
     ctx.translate(c.x, c.y)
     ctx.rotate(c.rot)
+    if (c.pin) {
+      // Torta Abuela's heavy wooden rolling pin
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'
+      ctx.beginPath()
+      ctx.ellipse(3, 6, 30, 10, 0, 0, TAU)
+      ctx.fill()
+      ctx.fillStyle = '#c98a4b'
+      ctx.strokeStyle = '#5a3410'
+      ctx.lineWidth = 3
+      ctx.fillRect(-20, -9, 40, 18)
+      ctx.strokeRect(-20, -9, 40, 18)
+      ctx.fillStyle = '#f2c14e'
+      ctx.fillRect(-32, -4, 12, 8)
+      ctx.strokeRect(-32, -4, 12, 8)
+      ctx.fillRect(20, -4, 12, 8)
+      ctx.strokeRect(20, -4, 12, 8)
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(-12, -3)
+      ctx.lineTo(12, -3)
+      ctx.stroke()
+      ctx.restore()
+      continue
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.35)'
     ctx.beginPath()
     ctx.ellipse(3, 5, 16, 8, 0, 0, TAU)
@@ -4604,7 +5073,13 @@ function drawParticles(ctx: CanvasRenderingContext2D) {
     const a = clamp(p.life / p.max, 0, 1)
     ctx.save()
     ctx.globalAlpha = Math.min(1, a * 1.6)
-    if (p.heart) {
+    if (p.confetti) {
+      ctx.translate(p.x, p.y)
+      ctx.rotate((p.spin ?? 0) + (p.max - p.life) * 9)
+      ctx.fillStyle = p.color
+      const s = p.size
+      ctx.fillRect(-s, -s * 0.45, s * 2, s * 0.9)
+    } else if (p.heart) {
       ctx.fillStyle = p.color
       ctx.font = `900 ${p.size}px "Trebuchet MS", sans-serif`
       ctx.textAlign = 'center'
@@ -4622,11 +5097,11 @@ function drawParticles(ctx: CanvasRenderingContext2D) {
 function drawTexts(ctx: CanvasRenderingContext2D) {
   ctx.save()
   ctx.textAlign = 'center'
-  ctx.font = '900 19px "Arial Black", Impact, sans-serif'
   for (const t of texts) {
     const a = clamp(t.life / t.max, 0, 1)
     ctx.globalAlpha = Math.min(1, a * 1.8)
-    ctx.lineWidth = 5
+    ctx.font = `900 ${t.big ? 30 : 19}px "Arial Black", Impact, sans-serif`
+    ctx.lineWidth = t.big ? 8 : 5
     ctx.strokeStyle = 'rgba(20,8,20,0.9)'
     ctx.strokeText(t.text, t.x, t.y)
     ctx.fillStyle = t.color
@@ -4805,7 +5280,7 @@ function updateHud() {
     valEls.michelada.textContent = String(inv.michelada)
   }
   // Time Attack counts caught Tortas; other modes show caught / total (Twins add two small Tortas).
-  const tortaText = runTimeAttack ? `${caughtCount}` : `${caughtCount}/${catchTotal()}`
+  const tortaText = runTimeAttack || runEndless ? `${caughtCount}` : `${caughtCount}/${catchTotal()}`
   if (lastHud.tortas !== tortaText) {
     lastHud.tortas = tortaText
     valEls.tortas.textContent = tortaText
@@ -4838,6 +5313,7 @@ function updateHud() {
 }
 
 function renderTitle() {
+  ensureMissions()
   const D = DIFFICULTY[difficulty]
   const diffs: Difficulty[] = ['relaxed', 'normal', 'hard']
   if (hardWin) diffs.push('nightmare')
@@ -4845,7 +5321,7 @@ function renderTitle() {
   const outfitBtns = OUTFITS.map((o) => {
     const ok = outfitUnlocked(o.id)
     const on = outfitId === o.id
-    const tip = ok ? o.name : `Locked: ${o.hard ? 'win on Hard' : o.gold ? 'earn a gold Daily medal' : o.backstage ? 'win on Backstage' : `reach ${o.need} best score`}`
+    const tip = ok ? o.name : `Locked: ${o.hard ? 'win on Hard' : o.gold ? 'earn a gold Daily medal' : o.backstage ? 'win on Backstage' : o.golden ? 'find the hidden golden taco' : o.mission ? 'finish all 3 daily missions' : `reach ${o.need} best score`}`
     return `<button type="button" class="mode-btn outfit${on ? ' on' : ''}${ok ? '' : ' locked'}" data-outfit="${o.id}" aria-pressed="${on}" title="${tip}"${ok ? '' : ' disabled'}><span class="sw" style="background:${o.frame}"></span>${ok ? o.name : `🔒 ${o.name}`}</button>`
   }).join('')
   overlayEl.innerHTML = `
@@ -4858,20 +5334,20 @@ function renderTitle() {
         <div class="pick sm pounder"><img src="/images/torta-pounder.webp" alt="Torta Pounder" /></div>
       </div>
       <h1><span>TIT-TAR</span><small>THE TORTA HUNTER</small></h1>
+      ${challenge ? `<p class="challenge">⚔ CHALLENGE from <b>${escHtml(challenge.by)}</b>: ${challenge.score} points in ${formatTime(challenge.timeMs / 1000)} on this map. Beat it!</p>` : ''}
       <p class="lede">${TORTA_DEFS.length} <b class="pink">TORTAS</b> hide in the festival. Grab <b>Flaming Hot Cheetos</b> and <b>Micheladas</b> with tacos, then hit each <b class="pink">TORTA</b> with a taco to win her over.</p>
       <div class="how">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move &nbsp;·&nbsp; <kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>${keyLabel(settings.keys.shoot)}</kbd>: shoot</div>
         <div><kbd>${keyLabel(settings.keys.mute)}</kbd> mute &nbsp;·&nbsp; <kbd>${keyLabel(settings.keys.full)}</kbd> full screen &nbsp;·&nbsp; <kbd>${keyLabel(settings.keys.pause)}</kbd> or <kbd>Esc</kbd> pause</div>
         <div><b class="warn">Hurry:</b> a snack every ${D.huntLimit}s or TIT-TAR strokes out for ${D.strokeTime}s. The last ${LOW_WARN_TIME}s beep and flash.</div>
         <div><b class="warn">Power-ups:</b> Cheetos = 3 tacos · Michelada = speed · Churros = freeze · Salsa = wide taco · Agua = +5s · any snack = radar · a caught Torta = shield.</div>
-        <div><b class="warn">Combo &amp; scores:</b> catch Tortas within ${COMBO_WINDOW}s for up to x${COMBO_MAX}. King +${KING_BONUS} · Pounder +${POUNDER_BONUS} · no-stroke run +${NO_STROKE_BONUS}. Top 10 saved here.</div>
-        <div><b class="warn">Chancla:</b> classic Tortas throw one when you get close. It slows TIT-TAR and blocks tacos for a second.</div>
-        <div><b class="warn">Bacon:</b> touch it and TIT-TAR strokes out. Shoot it and the Tortas get excited and hop around.</div>
-        <div><b class="warn">KING TORTA:</b> get close and she gives TIT-TAR a ${D.kingStroke}s massive heart attack. Shoot her from far away.</div>
-        <div><b class="warn">TORTA POUNDER:</b> get close and she charges. A hit pounds TIT-TAR for ${POUNDER_STROKE_TIME}s.</div>
-        <div><b class="warn">Safe space:</b> touch THE CL@W OF DE@TH B@RN to spin, block all other sounds and refill the timer to ${D.barnLimit}s.</div>
-        <div><b class="warn">Modes:</b> Relaxed, Normal, Hard${hardWin ? ', Nightmare (endless rounds)' : ' (Nightmare after a Hard win)'}. Daily Hunt: ${medalHint()} · Torta Rush · Time Attack (90s).</div>
-        <div><b class="warn">Maps:</b> Festival, Backstage (STAGE walls) or El Mercado (snack stands). Shoot the piñata for a free snack. Phone: turn sideways, drag, hold 🌮 FIRE.</div>
+        <div><b class="warn">Combo &amp; scores:</b> catch Tortas within ${COMBO_WINDOW}s for up to x${COMBO_MAX}. King +${KING_BONUS} · Pounder +${POUNDER_BONUS} · no-stroke +${NO_STROKE_BONUS}. Top 10 saved here.</div>
+        <div><b class="warn">Danger:</b> chanclas and TORTA ABUELA's rolling pin slow TIT-TAR and block tacos. Bacon: touch = stroke out; shoot = Tortas hop.</div>
+        <div><b class="warn">Bosses:</b> KING TORTA gives a ${D.kingStroke}s heart attack up close. TORTA POUNDER charges and pounds for ${POUNDER_STROKE_TIME}s. Shoot from far.</div>
+        <div><b class="warn">Safe space:</b> touch THE CL@W OF DE@TH B@RN to spin, block other sounds and refill the timer to ${D.barnLimit}s.</div>
+        <div><b class="warn">Modes:</b> Relaxed, Normal, Hard${hardWin ? ', Nightmare' : ' (Nightmare after a Hard win)'} · Daily Hunt (${medalHint()}) · Torta Rush · Time Attack (90s) · Boss Rush · Endless Hunt.</div>
+        <div><b class="warn">Maps:</b> Festival, Backstage, El Mercado, Afterparty (neon) · piñata = free snack · find the hidden golden taco · phone: sideways, drag, hold 🌮 FIRE.</div>
+        <div class="missions" aria-label="Daily missions">${missionsHtml()}</div>
       </div>
       <div class="modes">
         <div class="mode-group" role="group" aria-label="Difficulty">
@@ -4880,12 +5356,14 @@ function renderTitle() {
             .join('')}
         </div>
         <div class="mode-group" role="group" aria-label="Stage">
-          ${(['festival', 'backstage', 'mercado'] as Stage[])
-            .map((s) => `<button type="button" class="mode-btn${stage === s ? ' on' : ''}" data-stage="${s}" aria-pressed="${stage === s}">${s === 'festival' ? 'FESTIVAL' : s === 'backstage' ? 'BACKSTAGE' : 'EL MERCADO'}</button>`)
+          ${(['festival', 'backstage', 'mercado', 'afterparty'] as Stage[])
+            .map((s) => `<button type="button" class="mode-btn${stage === s ? ' on' : ''}" data-stage="${s}" aria-pressed="${stage === s}">${s === 'festival' ? 'FESTIVAL' : s === 'backstage' ? 'BACKSTAGE' : s === 'mercado' ? 'EL MERCADO' : 'AFTERPARTY'}</button>`)
             .join('')}
         </div>
         <button type="button" class="mode-btn daily${dailyHunt ? ' on' : ''}" data-daily="1" aria-pressed="${dailyHunt}">📅 DAILY HUNT · ${dailyLabel()}${todayMedal ? ` ${MEDAL_EMOJI[todayMedal] ?? ''}` : ''}</button>
         <button type="button" class="mode-btn rush${rushMode ? ' on' : ''}" data-rush="1" aria-pressed="${rushMode}">⚡ TORTA RUSH</button>
+        <button type="button" class="mode-btn rush${bossRush ? ' on' : ''}" data-boss="1" aria-pressed="${bossRush}">👑 BOSS RUSH</button>
+        <button type="button" class="mode-btn rush${endlessHunt ? ' on' : ''}" data-endless="1" aria-pressed="${endlessHunt}">♾ ENDLESS HUNT</button>
       </div>
       <div class="modes outfit-row">
         <span class="modes-label">TIT-TAR OUTFIT</span>
@@ -4959,6 +5437,7 @@ function renderGuide() {
     { name: 'TORTA POUNDER', img: 'pounder', color: '#5fb0ff', tip: 'Gets close, shouts ¡CHARGE! and rushes at TIT-TAR. A hit pounds him for 3 seconds. Step aside and shoot.' },
     { name: 'TORTA LOCA', img: 'torta2', color: '#ff5a3c', tip: 'Wild and fast. She runs away when TIT-TAR gets close, even when he carries both snacks. Corner her and shoot.' },
     { name: 'TORTA TWINS', img: 'torta1', color: '#b8ff5c', tip: 'The first taco hit splits her into two small TWIN Tortas. Catch both of them to finish the job.' },
+    { name: 'TORTA ABUELA', img: 'torta2', color: '#e6b07a', tip: 'Sweet and dangerous. She throws a heavy rolling pin from far away. A hit slows TIT-TAR and blocks tacos. Dodge or freeze her.' },
   ]
   const snackRows: [string, string, string][] = [
     ['🌶', 'Cheetos', 'Spicy triple taco for 8 seconds.'],
@@ -4969,6 +5448,7 @@ function renderGuide() {
     ['📡', 'Any snack', 'Torta radar ping for 4 seconds.'],
     ['🛡', 'Catch a Torta', 'Shield for 6 seconds that blocks one bad hit.'],
     ['🪅', 'Piñata', 'Shoot it and it drops a free random snack.'],
+    ['✨', 'Golden taco', 'Hidden on each map. Find it for +250 and the secret GOLDEN outfit.'],
   ]
   overlayEl.innerHTML = `
     <div class="card guide-card">
@@ -5013,14 +5493,27 @@ function renderWin() {
     : lastSavedName
       ? `<p class="saved">✓ SAVED TO THE TOP 10 AS ${escHtml(lastSavedName)}!</p>`
       : ''
-  const winTitle = runTimeAttack ? "TIME'S UP!" : '¡TORTAS CAZADAS!'
+  const winTitle = runTimeAttack || runEndless ? "TIME'S UP!" : '¡TORTAS CAZADAS!'
   const extraNotes: string[] = []
   if (runTimeAttack) extraNotes.push(`TIME ATTACK: ${caughtCount} TORTAS IN ${TIME_ATTACK_TIME} SECONDS`)
-  if (difficulty === 'nightmare' && !runTimeAttack) extraNotes.push(`NIGHTMARE ROUND ${nightmareRound} CLEARED! NEXT ROUND: +1 TORTA, LESS TIME`)
+  if (runEndless) extraNotes.push(`ENDLESS HUNT: ${caughtCount} TORTAS CAUGHT`)
+  if (runBossRush) extraNotes.push('BOSS RUSH CLEARED! KING TORTA AND TORTA POUNDER DOWN')
+  if (runChallenge && challenge && challengeWon !== null) {
+    extraNotes.push(
+      challengeWon
+        ? `⚔ CHALLENGE BEAT! YOU BEAT ${escHtml(challenge.by.toUpperCase())}'S ${challenge.score}!`
+        : `${escHtml(challenge.by.toUpperCase())} STILL LEADS WITH ${challenge.score}. TRY AGAIN!`,
+    )
+  }
+  if (difficulty === 'nightmare' && !runTimeAttack && !runEndless && !runBossRush) extraNotes.push(`NIGHTMARE ROUND ${nightmareRound} CLEARED! NEXT ROUND: +1 TORTA, LESS TIME`)
   const achHtml = justAch.length
     ? `<p class="ach-new">🏅 NEW ACHIEVEMENT${justAch.length > 1 ? 'S' : ''}: ${justAch.map((id) => ACH_DEFS.find((a) => a.id === id)?.name ?? id).join(' · ')}</p>`
     : ''
-  const nightmareNext = difficulty === 'nightmare' && !runTimeAttack && !tutorial
+  const missionHtml = justMissions.length
+    ? `<p class="ach-new">🎯 DAILY MISSION${justMissions.length > 1 ? 'S' : ''} DONE: ${justMissions.map((id) => MISSION_DEFS.find((m) => m.id === id)?.text ?? id).join(' · ')}</p>`
+    : ''
+  const worldRankHtml = `<p class="world-rank" id="world-rank">${worldRank > 0 ? `🌍 WORLD TOP 10 RANK #${worldRank}!` : ''}</p>`
+  const nightmareNext = difficulty === 'nightmare' && !runTimeAttack && !runEndless && !runBossRush && !tutorial
   overlayEl.innerHTML = `
     <div class="card win-card">
       <h1><span>${winTitle}</span></h1>
@@ -5033,6 +5526,8 @@ function renderWin() {
       ${medalHtml}
       ${unlockHtml}
       ${achHtml}
+      ${missionHtml}
+      ${worldRankHtml}
       <div class="rows">
         <div>Score<b>${score}</b></div>
         <div>Time<b>${formatTime(elapsed)}${lastTimeRecord ? '<i>NEW BEST!</i>' : ''}</b></div>
@@ -5044,13 +5539,14 @@ function renderWin() {
         <div>Strokes<b>${strokes}</b></div>
         <div>Mode<b class="mode-val">${mode}</b></div>
       </div>
-      <p class="lede">${runTimeAttack ? `Time Attack is over: ${caughtCount} Tortas caught in ${TIME_ATTACK_TIME} seconds. Good shooting, TIT-TAR.` : 'TIT-TAR got his Cheetos, his Micheladas and his Tortas. The barrio is safe tonight.'}</p>
+      <p class="lede">${runTimeAttack ? `Time Attack is over: ${caughtCount} Tortas caught in ${TIME_ATTACK_TIME} seconds. Good shooting, TIT-TAR.` : runEndless ? `Endless Hunt is over: TIT-TAR caught ${caughtCount} Tortas. Good hunting, TIT-TAR.` : runBossRush ? 'Boss Rush cleared: the King Torta and the Torta Pounder are caught. The barrio is safe tonight.' : 'TIT-TAR got his Cheetos, his Micheladas and his Tortas. The barrio is safe tonight.'}</p>
       ${hsHtml}
       <div class="win-btns">
         ${nightmareNext ? '<button class="btn" id="next-round" type="button">NEXT ROUND ▶</button>' : ''}
         <button class="btn${nightmareNext ? ' btn-alt' : ''}" id="play" type="button">HUNT AGAIN</button>
         <button class="btn btn-alt" id="save-card" type="button">SAVE SCORE CARD</button>
         <button class="btn btn-alt" id="share" type="button">SHARE MY SCORE</button>
+        <button class="btn btn-alt" id="challenge" type="button">⚔ CHALLENGE A FRIEND</button>
         <button class="btn btn-alt" id="back" type="button">TITLE</button>
       </div>
       <div id="share-fallback"></div>
@@ -5083,6 +5579,44 @@ function shareResult(btn: HTMLButtonElement) {
   }
   if (typeof navigator.share === 'function') {
     navigator.share({ title: 'TIT-TAR THE TORTA HUNTER', text, url: 'https://dcminer80.dpdns.org' }).then(
+      () => done('SHARED!'),
+      (err: unknown) => {
+        if ((err as { name?: string })?.name === 'AbortError') return
+        copy()
+      },
+    )
+    return
+  }
+  copy()
+}
+
+// Share a challenge link: the friend gets the same map and tries to beat this score.
+function shareChallenge(btn: HTMLButtonElement) {
+  const tm = Math.round(elapsed * 100)
+  const base =
+    /^https?:$/.test(location.protocol) && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)
+      ? `${location.origin}${location.pathname}`
+      : 'https://dcminer80.dpdns.org/'
+  const url = `${base}?ch=${lastRunSeed}&by=${encodeURIComponent(lastName)}&sc=${score}&tm=${tm}`
+  const text = `TIT-TAR THE TORTA HUNTER — I scored ${score} in ${formatTime(elapsed)} on this map (${modeLabel()}). Same map, can you beat me? ${url}`
+  const done = (label: string) => {
+    btn.textContent = label
+    setTimeout(() => {
+      if (btn.isConnected) btn.textContent = '⚔ CHALLENGE A FRIEND'
+    }, 1800)
+  }
+  const copy = () => {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => done('LINK COPIED!')).catch(fallback)
+    } else fallback()
+  }
+  const fallback = () => {
+    const box = document.getElementById('share-fallback')
+    if (box) box.innerHTML = `<p class="copy-box">${escHtml(text)}</p>`
+    done('COPY THE TEXT BELOW')
+  }
+  if (typeof navigator.share === 'function') {
+    navigator.share({ title: 'TIT-TAR THE TORTA HUNTER', text, url }).then(
       () => done('SHARED!'),
       (err: unknown) => {
         if ((err as { name?: string })?.name === 'AbortError') return
@@ -5233,7 +5767,22 @@ function saveScore() {
   unlockAch('top10')
   const baseModes = new Set(scores.map((r) => r.mode.split(' · ')[0]))
   if (['RELAXED', 'NORMAL', 'HARD', 'NIGHTMARE'].every((m) => baseModes.has(m))) unlockAch('allmodes')
+  // World leaderboard: send the win again under the chosen initials (same run id replaces the old row).
+  worldRank = 0
+  if (!runTimeAttack && !runEndless && !tutorial) void submitWorldWin(lastName, score, elapsed, modeLabel())
   renderWin()
+}
+
+// Remember the mode toggles on this device.
+function saveModeFlags(): void {
+  try {
+    localStorage.setItem('tittar-timeattack', timeAttack ? '1' : '0')
+    localStorage.setItem('tittar-rush', rushMode ? '1' : '0')
+    localStorage.setItem('tittar-bossrush', bossRush ? '1' : '0')
+    localStorage.setItem('tittar-endless', endlessHunt ? '1' : '0')
+  } catch {
+    // ignore storage failures
+  }
 }
 
 function saveSettings() {
@@ -5295,9 +5844,13 @@ function renderScores() {
   const achUnlocked = ACH_DEFS.filter((a) => achievements[a.id]).length
   const achHtml = `<h2 class="table-title">ACHIEVEMENTS ${achUnlocked}/${ACH_DEFS.length}</h2>
     <div class="ach-grid">${ACH_DEFS.map((a) => `<div class="ach${achievements[a.id] ? ' on' : ''}"><b>${achievements[a.id] ? '✅' : '🔒'} ${a.name}</b><span>${a.desc}</span></div>`).join('')}</div>`
+  if (worldBoardState === 'idle') worldBoardState = 'loading'
   overlayEl.innerHTML = `
     <div class="card">
       <h1><span>TOP 10</span></h1>
+      <h2 class="table-title">🌍 WORLD TOP 10 &amp; TODAY'S WINNERS</h2>
+      <div id="world-board">${worldBoardHtml()}</div>
+      <h2 class="table-title">THIS DEVICE TOP 10</h2>
       ${scoresTableHtml()}
       <p class="medal-note">Daily Hunt medals: ${medalHint()}</p>
       ${dailyHtml}
@@ -5306,6 +5859,7 @@ function renderScores() {
     </div>
   `
   overlayEl.classList.add('on')
+  void fetchWorldBoard()
 }
 
 // Pause card: shown over the frozen hunt.
@@ -5611,7 +6165,7 @@ overlayEl.addEventListener('click', (e) => {
     return
   }
   const st = btn.dataset.stage
-  if (st === 'festival' || st === 'backstage' || st === 'mercado') {
+  if (st === 'festival' || st === 'backstage' || st === 'mercado' || st === 'afterparty') {
     stage = st
     try {
       localStorage.setItem('tittar-stage', stage)
@@ -5623,24 +6177,25 @@ overlayEl.addEventListener('click', (e) => {
   }
   if (btn.dataset.daily !== undefined) {
     dailyHunt = !dailyHunt
-    if (dailyHunt) timeAttack = false
-    try {
-      localStorage.setItem('tittar-timeattack', timeAttack ? '1' : '0')
-    } catch {
-      // ignore storage failures
+    if (dailyHunt) {
+      timeAttack = false
+      rushMode = false
+      bossRush = false
+      endlessHunt = false
     }
+    saveModeFlags()
     renderTitle()
     return
   }
   if (btn.dataset.rush !== undefined) {
     rushMode = !rushMode
-    if (rushMode) timeAttack = false
-    try {
-      localStorage.setItem('tittar-rush', rushMode ? '1' : '0')
-      localStorage.setItem('tittar-timeattack', timeAttack ? '1' : '0')
-    } catch {
-      // ignore storage failures
+    if (rushMode) {
+      timeAttack = false
+      dailyHunt = false
+      bossRush = false
+      endlessHunt = false
     }
+    saveModeFlags()
     renderTitle()
     return
   }
@@ -5649,13 +6204,34 @@ overlayEl.addEventListener('click', (e) => {
     if (timeAttack) {
       dailyHunt = false
       rushMode = false
+      bossRush = false
+      endlessHunt = false
     }
-    try {
-      localStorage.setItem('tittar-timeattack', timeAttack ? '1' : '0')
-      localStorage.setItem('tittar-rush', rushMode ? '1' : '0')
-    } catch {
-      // ignore storage failures
+    saveModeFlags()
+    renderTitle()
+    return
+  }
+  if (btn.dataset.boss !== undefined) {
+    bossRush = !bossRush
+    if (bossRush) {
+      timeAttack = false
+      rushMode = false
+      dailyHunt = false
+      endlessHunt = false
     }
+    saveModeFlags()
+    renderTitle()
+    return
+  }
+  if (btn.dataset.endless !== undefined) {
+    endlessHunt = !endlessHunt
+    if (endlessHunt) {
+      timeAttack = false
+      rushMode = false
+      dailyHunt = false
+      bossRush = false
+    }
+    saveModeFlags()
     renderTitle()
     return
   }
@@ -5723,6 +6299,10 @@ overlayEl.addEventListener('click', (e) => {
   }
   if (btn.id === 'share') {
     shareResult(btn)
+    return
+  }
+  if (btn.id === 'challenge') {
+    shareChallenge(btn)
     return
   }
   if (btn.id === 'back') {
@@ -5887,15 +6467,157 @@ function dailyLabel(): string {
   return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()
 }
 
+// ---------- daily missions ----------
+
+// Today's three missions: picked from the pool by the date, so every player gets the same three.
+function missionDaySeed(): number {
+  let h = 2166136261
+  for (const ch of todayKey() + 'missions') {
+    h ^= ch.charCodeAt(0)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function dailyMissions(): MissionDef[] {
+  const rng = mulberry32(missionDaySeed())
+  const pool = [...MISSION_DEFS]
+  const picks: MissionDef[] = []
+  for (let i = 0; i < 3 && pool.length; i++) picks.push(pool.splice(Math.floor(rng() * pool.length), 1)[0])
+  return picks
+}
+
+function saveMissions(): void {
+  try {
+    localStorage.setItem('tittar-missions', JSON.stringify(missions))
+  } catch {
+    // ignore storage failures
+  }
+}
+
+// A new day starts a new mission list with empty progress.
+function ensureMissions(): void {
+  if (missions.day === todayKey()) return
+  missions = { day: todayKey(), progress: {}, done: {} }
+  justMissions = []
+  saveMissions()
+}
+
+// Add progress to a daily mission. When it finishes, add its reward to the score.
+function missionAdd(id: string, n = 1): void {
+  if (tutorial) return
+  ensureMissions()
+  const def = dailyMissions().find((m) => m.id === id)
+  if (!def || missions.done[id]) return
+  const cur = Number(missions.progress[id]) || 0
+  if (cur >= def.target) return
+  const next = Math.min(def.target, cur + n)
+  missions.progress[id] = next
+  if (next >= def.target) {
+    missions.done[id] = true
+    score += def.reward
+    justMissions.push(id)
+    if (phase === 'playing') {
+      addText(player.x, player.y - 176, `🎯 MISSION DONE! +${def.reward}`, '#7fe08a', true)
+      sfx.power()
+    }
+    if (dailyMissions().every((m) => missions.done[m.id])) {
+      if (!missionWin) {
+        missionWin = true
+        try {
+          localStorage.setItem('tittar-campeon', '1')
+        } catch {
+          // ignore storage failures
+        }
+      }
+      unlockAch('missions')
+      if (phase === 'playing') addText(player.x, player.y - 204, 'ALL MISSIONS! CAMPEON OUTFIT UNLOCKED!', '#ffd34d', true)
+    }
+  }
+  saveMissions()
+}
+
+function missionsHtml(): string {
+  return dailyMissions()
+    .map((m) => {
+      const done = !!missions.done[m.id]
+      const p = Math.min(m.target, Number(missions.progress[m.id]) || 0)
+      return `<span class="mission${done ? ' done' : ''}">${done ? '✅' : '🎯'} ${m.text}${m.target > 1 ? ` ${p}/${m.target}` : ''}</span>`
+    })
+    .join('')
+}
+
+// ---------- world leaderboard (shared link only) ----------
+
+function worldBoardHtml(): string {
+  if (worldBoardState === 'loading' || worldBoardState === 'idle') return '<p class="no-scores">Loading world scores…</p>'
+  if (!worldBoard) return '<p class="no-scores">World board is offline here. It works on the shared link while the host computer is on.</p>'
+  const b = worldBoard
+  const table = (title: string, rows: BoardRow[], empty: string) =>
+    rows.length
+      ? `<h3 class="wb-title">${title}</h3><table class="score-table"><thead><tr><th>#</th><th>Name</th><th>Score</th><th>Time</th><th>Mode</th></tr></thead><tbody>${rows
+          .map((r, i) => `<tr><td>${i + 1}</td><td class="nm">${escHtml(r.name)}</td><td>${r.score}</td><td>${formatTime(r.time)}</td><td class="md">${escHtml(r.mode)}</td></tr>`)
+          .join('')}</tbody></table>`
+      : `<h3 class="wb-title">${title}</h3><p class="no-scores">${empty}</p>`
+  return `${table('🌍 WORLD TOP 10', b.top, 'No world scores yet. Win a hunt to be the first!')}${table("🔥 TODAY'S WINNERS", b.today, 'No winners yet today.')}<p class="medal-note">🌍 ${b.wins} wins from ${b.players} players on the shared link.</p>`
+}
+
+async function fetchWorldBoard(): Promise<void> {
+  if (typeof fetch !== 'function') {
+    worldBoardState = 'off'
+    return
+  }
+  if (worldBoardState === 'idle') worldBoardState = 'loading'
+  try {
+    const res = await fetch(`/api/leaderboard?day=${todayKey()}`, { cache: 'no-store' })
+    if (!res.ok) throw new Error('offline')
+    const data = (await res.json()) as { ok?: boolean; top?: BoardRow[]; today?: BoardRow[]; wins?: number; players?: number }
+    if (!data || data.ok !== true) throw new Error('offline')
+    worldBoard = {
+      top: Array.isArray(data.top) ? data.top : [],
+      today: Array.isArray(data.today) ? data.today : [],
+      wins: Number(data.wins) || 0,
+      players: Number(data.players) || 0,
+    }
+    worldBoardState = 'ok'
+  } catch {
+    worldBoardState = worldBoard ? 'ok' : 'off'
+  }
+  const el = document.getElementById('world-board')
+  if (el) el.innerHTML = worldBoardHtml()
+}
+
+async function submitWorldWin(name: string, runScore: number, runElapsed: number, mode: string): Promise<void> {
+  if (typeof fetch !== 'function') return
+  try {
+    const res = await fetch('/api/win', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, score: runScore, time: Number(runElapsed.toFixed(2)), mode, day: todayKey(), run: runId }),
+    })
+    if (!res.ok) return
+    const data = (await res.json()) as { ok?: boolean; rank?: number }
+    if (!data || data.ok !== true) return
+    worldRank = Number(data.rank) || 0
+    const el = document.getElementById('world-rank')
+    if (el) el.textContent = worldRank > 0 ? `🌍 WORLD TOP 10 RANK #${worldRank}!` : ''
+    void fetchWorldBoard()
+  } catch {
+    // offline or local file: no world board
+  }
+}
+
 // One line that names the run: difficulty, rush, stage and Daily Hunt.
 function modeLabel(sep = ' · '): string {
   const base = DIFFICULTY[difficulty].label
-  const nm = difficulty === 'nightmare' && nightmareRound > 1 ? `${sep}ROUND ${nightmareRound}` : ''
+  const nm = difficulty === 'nightmare' && nightmareRound > 1 && !runTimeAttack && !runEndless && !runBossRush ? `${sep}ROUND ${nightmareRound}` : ''
   const ta = runTimeAttack ? `${sep}TIME ATTACK` : ''
-  const rush = rushMode && !runTimeAttack ? `${sep}TORTA RUSH` : ''
-  const st = stage === 'backstage' ? `${sep}BACKSTAGE` : stage === 'mercado' ? `${sep}EL MERCADO` : ''
+  const rush = rushMode && !runTimeAttack && !runEndless && !runBossRush ? `${sep}TORTA RUSH` : ''
+  const boss = runBossRush ? `${sep}BOSS RUSH` : ''
+  const endless = runEndless ? `${sep}ENDLESS HUNT` : ''
+  const st = stage === 'backstage' ? `${sep}BACKSTAGE` : stage === 'mercado' ? `${sep}EL MERCADO` : stage === 'afterparty' ? `${sep}AFTERPARTY` : ''
   const daily = runDaily ? `${sep}DAILY HUNT ${todayKey()}` : ''
-  return `${base}${nm}${ta}${rush}${st}${daily}`
+  return `${base}${nm}${ta}${rush}${boss}${endless}${st}${daily}`
 }
 
 function medalHint(): string {
@@ -5909,7 +6631,13 @@ function startRun() {
   tutorialEl.classList.remove('on')
   tutorialEl.innerHTML = ''
   runTimeAttack = timeAttack
-  runDaily = dailyHunt && !runTimeAttack
+  runBossRush = bossRush && !runTimeAttack
+  runEndless = endlessHunt && !runTimeAttack && !runBossRush
+  runDaily = dailyHunt && !runTimeAttack && !runBossRush && !runEndless
+  runChallenge = challenge !== null && !runDaily
+  runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  worldRank = 0
+  justMissions = []
   const d = DIFFICULTY[difficulty]
   huntLimit = d.huntLimit
   barnLimit = d.barnLimit
@@ -5919,15 +6647,15 @@ function startRun() {
   baconCount = d.baconCount
   tortaSpeedMul = d.tortaSpeed
   // Nightmare endless rounds: one more Torta and 1 second less snack time per round.
-  if (difficulty === 'nightmare' && !runTimeAttack) {
+  if (difficulty === 'nightmare' && !runTimeAttack && !runBossRush && !runEndless) {
     huntLimit = Math.max(NIGHTMARE_MIN_HUNT, d.huntLimit - (nightmareRound - 1))
   }
   // Torta Rush: every Torta starts awake (resetWorld) and the snack timer is short.
-  if (rushMode && !runTimeAttack) {
+  if (rushMode && !runTimeAttack && !runEndless && !runBossRush) {
     huntLimit = Math.max(5, Math.round(huntLimit * 0.5))
     tortaSpeedMul *= 1.15
   }
-  extraTortas = difficulty === 'nightmare' && !runTimeAttack ? nightmareRound - 1 : 0
+  extraTortas = difficulty === 'nightmare' && !runTimeAttack && !runBossRush && !runEndless ? nightmareRound - 1 : 0
   taTime = TIME_ATTACK_TIME
   paused = false
   if (ac && (ac.state as string) !== 'running') {
@@ -5937,7 +6665,8 @@ function startRun() {
       // audio resume is optional
     }
   }
-  resetWorld(runDaily ? dailySeed() : undefined)
+  resetWorld(runDaily ? dailySeed() : runChallenge && challenge ? challenge.seed : undefined)
+  runStartUnlocked = unlockedKeys()
   metalOn = true
   introT = INTRO_TIME
   phase = 'playing'
@@ -5999,6 +6728,9 @@ function startTutorial() {
   tutorial = true
   runTimeAttack = false
   runDaily = false
+  runBossRush = false
+  runEndless = false
+  runChallenge = false
   paused = false
   extraTortas = 0
   if (ac && (ac.state as string) !== 'running') {
@@ -6249,21 +6981,28 @@ function render() {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
   ctx.fillStyle = '#0b0812'
   ctx.fillRect(0, 0, view.w, view.h)
+  // Slow-motion finish: zoom toward the last caught Torta while the world slows down.
+  const winningCatch = winIn > 0 && !runTimeAttack && !runEndless && caughtCount >= catchTotal()
+  const zoomK = finalSlowT > 0 ? clamp(1 - finalSlowT / FINAL_SLOW_TIME, 0, 1) : winningCatch ? 1 : 0
+  const docZoom = 1 + zoomK * 0.38
+  const camX = cam.x + (finalFocus.x - cam.x) * zoomK * 0.55
+  const camY = cam.y + (finalFocus.y - cam.y) * zoomK * 0.55
   ctx.save()
   ctx.translate(view.w / 2, view.h / 2)
   if (episodeT > 0 && !settings.reduceMotion) ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16)
-  ctx.scale(view.zoom, view.zoom)
-  ctx.translate(-cam.x, -cam.y)
-  const halfW = view.w / (2 * view.zoom) + 60
-  const halfH = view.h / (2 * view.zoom) + 60
-  const left = cam.x - halfW
-  const right = cam.x + halfW
-  const top = cam.y - halfH
-  const bottom = cam.y + halfH
+  ctx.scale(view.zoom * docZoom, view.zoom * docZoom)
+  ctx.translate(-camX, -camY)
+  const halfW = view.w / (2 * view.zoom * docZoom) + 60
+  const halfH = view.h / (2 * view.zoom * docZoom) + 60
+  const left = camX - halfW
+  const right = camX + halfW
+  const top = camY - halfH
+  const bottom = camY + halfH
 
   drawGround(ctx, left, top, right, bottom)
   drawFestival(ctx, left, top, right, bottom, animTime)
   drawItems(ctx, animTime)
+  drawGoldenTaco(ctx, animTime)
   for (const p of pinatas) {
     if (p.x < left - 80 || p.x > right + 80 || p.y < top - 80 || p.y > bottom + 80) continue
     drawPinata(ctx, p, animTime)
@@ -6560,7 +7299,22 @@ async function boot() {
       // offline play is optional
     })
   }
+  // Challenge link: ?ch=<seed>&by=<name>&sc=<score>&tm=<time in 1/100 s>
+  try {
+    const q = new URLSearchParams(location.search)
+    const chSeed = Number(q.get('ch'))
+    if (Number.isFinite(chSeed) && chSeed > 0) {
+      const by = (q.get('by') || 'A FRIEND').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 12) || 'A FRIEND'
+      const sc = Math.max(0, Math.floor(Number(q.get('sc')) || 0))
+      const tm = Math.max(0, Math.floor(Number(q.get('tm')) || 0))
+      challenge = { seed: Math.floor(chSeed), by, score: sc, timeMs: tm }
+    }
+  } catch {
+    // ignore bad challenge links
+  }
+  ensureMissions()
   resetWorld()
+  void fetchWorldBoard()
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     // Local-only handle for headless checks, same idea as the old jet sim.
     ;(window as unknown as Record<string, unknown>).__tittar = {
@@ -6627,6 +7381,9 @@ async function boot() {
       },
       setHunt(v: number) {
         huntT = v
+      },
+      setIntro(v: number) {
+        introT = v
       },
       // Local-only check helper: catch every remaining Torta with real hits.
       catchAll() {
@@ -6829,6 +7586,71 @@ async function boot() {
       drawCard() {
         return drawScoreCard().toDataURL('image/png')
       },
+      get goldenTaco() {
+        return goldenTaco
+      },
+      get goldenFound() {
+        return goldenFound
+      },
+      get bossRush() {
+        return bossRush
+      },
+      get endlessHunt() {
+        return endlessHunt
+      },
+      get runBossRush() {
+        return runBossRush
+      },
+      get runEndless() {
+        return runEndless
+      },
+      get bossStage() {
+        return bossStage
+      },
+      get bossPending() {
+        return bossPending
+      },
+      get finalSlowT() {
+        return finalSlowT
+      },
+      get worldRank() {
+        return worldRank
+      },
+      get worldBoard() {
+        return worldBoard
+      },
+      get worldBoardState() {
+        return worldBoardState
+      },
+      get lastRunSeed() {
+        return lastRunSeed
+      },
+      get runId() {
+        return runId
+      },
+      get missions() {
+        return missions
+      },
+      get todayMissions() {
+        return dailyMissions()
+      },
+      get missionWin() {
+        return missionWin
+      },
+      get challenge() {
+        return challenge
+      },
+      get runChallenge() {
+        return runChallenge
+      },
+      collectGolden() {
+        collectGoldenTaco()
+      },
+      addMission(id: string, n = 1) {
+        missionAdd(id, n)
+      },
+      finishRun,
+      fetchWorldBoard,
       togglePause,
     }
   }
