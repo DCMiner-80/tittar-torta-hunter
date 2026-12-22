@@ -1,6 +1,6 @@
 // TIT-TAR THE TORTA HUNTER service worker: play offline after the first visit.
 // Hashed /assets files are cached forever; the page and other files stay fresh.
-const CACHE = 'tittar-shell-v2'
+const CACHE = 'tittar-shell-v3'
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/images/tit-tar.jpg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
