@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Check tag
+        id: check
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then
+            echo "Tag v$V already exists; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: oven-sh/setup-bun@v2
+        if: steps.check.outputs.skip == 'false'
+        with:
+          bun-version: latest
+      - name: Build and zip
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run build
+          (cd dist/client && zip -qr "../../tittar-v$V.zip" .)
+      - name: Release notes from README
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          PREV="$(git describe --tags --abbrev=0 HEAD)"
+          {
+            echo "## TIT-TAR THE TORTA HUNTER v$V"
+            echo
+            awk -v ver="$V" '
+              $0 == "### What is new in v" ver { on = 1; next }
+              on && /^### / { exit }
+              on { print }
+            ' README.md
+            echo
+            echo "**Full Changelog:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...v${V}"
+          } > release-notes.md
+          cat release-notes.md
+      - name: Create release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          TARGET="$(git rev-parse HEAD^)"
+          gh release create "v$V" "tittar-v$V.zip" --target "$TARGET" --title "TIT-TAR THE TORTA HUNTER v$V" --notes-file release-notes.md
