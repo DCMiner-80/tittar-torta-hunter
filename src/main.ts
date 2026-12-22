@@ -30,6 +30,16 @@ const BACON_COUNT = 10 // moving bacon slices that cause a stroke on touch
 const BACON_SPEED_MIN = 65
 const BACON_SPEED_MAX = 125
 const LOW_WARN_TIME = 5 // last seconds before a stroke: heartbeat and flashing warning
+const SPICY_TIME = 8 // Cheetos power-up: a spicy taco splits into three shots
+const BOOST_TIME = 5 // Michelada power-up: TIT-TAR runs faster
+const BOOST_MUL = 1.35
+const SHIELD_TIME = 6 // catching a Torta gives a short shield that blocks one bad event
+const RADAR_TIME = 4 // snack radar ping: shows where the hidden Tortas are
+const COMBO_WINDOW = 7 // seconds between catches to keep a combo going
+const COMBO_MAX = 5 // highest combo multiplier
+const KING_BONUS = 300 // extra points for catching the King Torta
+const POUNDER_BONUS = 200 // extra points for catching the Torta Pounder
+const NO_STROKE_BONUS = 1000 // extra points for a run with zero strokes
 const CHANCLA_SPEED = 330 // classic Tortas throw a chancla at TIT-TAR
 const CHANCLA_LIFE = 1.6
 const CHANCLA_SLOW_TIME = 2.2 // TIT-TAR is slowed after a chancla hit
@@ -63,7 +73,7 @@ interface Rect {
   h: number
 }
 
-type Obstacle = Rect & { kind: 'tower' | 'car' | 'tree' | 'barn'; tone: number }
+type Obstacle = Rect & { kind: 'tower' | 'car' | 'tree' | 'barn' | 'wall'; tone: number }
 interface Barn extends Rect {
   cool: number // pause before this barn can trigger again
 }
@@ -157,11 +167,39 @@ interface FloatText {
 }
 
 type Phase = 'title' | 'playing' | 'won'
-type Difficulty = 'relaxed' | 'normal' | 'hard'
+type Difficulty = 'relaxed' | 'normal' | 'hard' | 'nightmare'
+type Stage = 'festival' | 'backstage'
 type EpisodeCause = 'hunt' | 'bacon' | 'king' | 'pounder'
+type MedalKey = 'gold' | 'silver' | 'bronze'
+interface Medal {
+  key: MedalKey
+  name: string
+  emoji: string
+  max: number
+}
+interface ScoreRow {
+  name: string
+  score: number
+  time: number
+  mode: string
+  date: string
+}
+interface DailyRecord {
+  time: number
+  score: number
+  medal: MedalKey | ''
+  diff: Difficulty
+}
+interface Settings {
+  music: number
+  voice: number
+  sfx: number
+  reduceMotion: boolean
+}
 
-// The three difficulty levels. Each one sets the hunt timer, stroke lengths,
+// The difficulty levels. Each one sets the hunt timer, stroke lengths,
 // King Torta reach, bacon count, Torta speed and safe-space timer for a run.
+// NIGHTMARE opens after the first win on Hard.
 const DIFFICULTY: Record<
   Difficulty,
   { label: string; huntLimit: number; strokeTime: number; kingStroke: number; kingRange: number; baconCount: number; tortaSpeed: number; barnLimit: number }
@@ -169,7 +207,34 @@ const DIFFICULTY: Record<
   relaxed: { label: 'RELAXED', huntLimit: 20, strokeTime: 4, kingStroke: 7, kingRange: 112, baconCount: 6, tortaSpeed: 0.85, barnLimit: 40 },
   normal: { label: 'NORMAL', huntLimit: 14, strokeTime: 5, kingStroke: 10, kingRange: 132, baconCount: 10, tortaSpeed: 1, barnLimit: 30 },
   hard: { label: 'HARD', huntLimit: 10, strokeTime: 5, kingStroke: 12, kingRange: 150, baconCount: 14, tortaSpeed: 1.15, barnLimit: 24 },
+  nightmare: { label: 'NIGHTMARE', huntLimit: 8, strokeTime: 6, kingStroke: 14, kingRange: 160, baconCount: 18, tortaSpeed: 1.25, barnLimit: 20 },
 }
+
+// TIT-TAR outfits: they change the color and glow of his photo frame.
+// The first one is free; the others unlock by best score or by winning on Hard.
+const OUTFITS: { id: string; name: string; frame: string; edge: string; glow: string; need: number; hard?: boolean }[] = [
+  { id: 'classic', name: 'CLASSIC', frame: '#ffe9a8', edge: '#2a1c12', glow: '#ffd34d', need: 0 },
+  { id: 'neon', name: 'NEON', frame: '#5fe0e0', edge: '#0b3a44', glow: '#5fe0e0', need: 2500 },
+  { id: 'fiesta', name: 'FIESTA', frame: '#ff8cc6', edge: '#4a1030', glow: '#ff8cc6', need: 5000 },
+  { id: 'metal', name: 'HEAVY METAL', frame: '#ff4d4d', edge: '#160608', glow: '#ff2d3d', need: 0, hard: true },
+]
+const UNLOCK_LABELS: Record<string, string> = {
+  neon: 'NEON OUTFIT',
+  fiesta: 'FIESTA OUTFIT',
+  metal: 'HEAVY METAL OUTFIT',
+  nightmare: 'NIGHTMARE MODE',
+}
+
+// Daily Hunt medals: finish today's map under the time to earn one.
+const DAILY_MEDALS: Medal[] = [
+  { key: 'gold', name: 'GOLD', emoji: '🥇', max: 80 },
+  { key: 'silver', name: 'SILVER', emoji: '🥈', max: 115 },
+  { key: 'bronze', name: 'BRONZE', emoji: '🥉', max: 160 },
+]
+function medalFor(time: number): Medal | null {
+  return DAILY_MEDALS.find((m) => time <= m.max) ?? null
+}
+const MEDAL_EMOJI: Record<string, string> = { gold: '🥇', silver: '🥈', bronze: '🥉' }
 
 // Each classic Torta has her own name and color, so the five look different
 // even when they share a photo. The King Torta is gold and the Torta Pounder is blue.
@@ -310,13 +375,75 @@ let speechQueue = 0 // lines waiting to be spoken; nobody gets cut off
 let best = 0
 let bestTime = 0
 let lastTimeRecord = false
+let hardWin = false // true after a win on Hard: unlocks NIGHTMARE mode and the HEAVY METAL outfit
+let paused = false
+let rushMode = false // Torta Rush: every Torta starts awake and the snack timer is short
+let stage: Stage = 'festival'
+let outfitId = 'classic'
+let combo = 0
+let comboT = 0
+let bestCombo = 0
+let spicyT = 0
+let boostT = 0
+let shieldT = 0
+let radarT = 0
+let kingBonus = false
+let pounderBonus = false
+let noStrokeBonus = false
+let lastBonusTotal = 0
+let justUnlocked: string[] = []
+let lastMedal: Medal | null = null
+let lastMedalNew = false
+let scores: ScoreRow[] = []
+let pendingScore: Omit<ScoreRow, 'name'> | null = null
+let lastName = 'TIT'
+let lastSavedName = ''
+let dailyMedals: Record<string, DailyRecord> = {}
+let fireHeld = false
+const settings: Settings = { music: 1, voice: 1, sfx: 1, reduceMotion: false }
 try {
   best = Number(localStorage.getItem('tittar-best') ?? 0) || 0
   bestTime = Number(localStorage.getItem('tittar-best-time') ?? 0) || 0
+  hardWin = localStorage.getItem('tittar-hardwin') === '1'
   const savedDiff = localStorage.getItem('tittar-diff')
   if (savedDiff === 'relaxed' || savedDiff === 'normal' || savedDiff === 'hard') difficulty = savedDiff
+  else if (savedDiff === 'nightmare' && hardWin) difficulty = 'nightmare'
+  const savedStage = localStorage.getItem('tittar-stage')
+  if (savedStage === 'festival' || savedStage === 'backstage') stage = savedStage
+  rushMode = localStorage.getItem('tittar-rush') === '1'
+  const savedOutfit = localStorage.getItem('tittar-outfit')
+  if (savedOutfit && OUTFITS.some((o) => o.id === savedOutfit)) outfitId = savedOutfit
+  lastName = (localStorage.getItem('tittar-name') || 'TIT').slice(0, 3).toUpperCase()
+  const rawScores: unknown = JSON.parse(localStorage.getItem('tittar-scores') || '[]')
+  if (Array.isArray(rawScores)) scores = rawScores.filter((r) => r && typeof (r as ScoreRow).score === 'number').slice(0, 10)
+  const rawDaily: unknown = JSON.parse(localStorage.getItem('tittar-daily') || '{}')
+  if (rawDaily && typeof rawDaily === 'object' && !Array.isArray(rawDaily)) dailyMedals = rawDaily as Record<string, DailyRecord>
+  const rawOpts = JSON.parse(localStorage.getItem('tittar-opts') || '{}') as Partial<Settings>
+  if (typeof rawOpts.music === 'number') settings.music = Math.min(1, Math.max(0, rawOpts.music))
+  if (typeof rawOpts.voice === 'number') settings.voice = Math.min(1, Math.max(0, rawOpts.voice))
+  if (typeof rawOpts.sfx === 'number') settings.sfx = Math.min(1, Math.max(0, rawOpts.sfx))
+  if (typeof rawOpts.reduceMotion === 'boolean') settings.reduceMotion = rawOpts.reduceMotion
 } catch {
   best = 0
+}
+if (!outfitUnlocked(outfitId)) outfitId = 'classic'
+
+// Is this outfit unlocked by the current best score or a Hard win?
+function outfitUnlocked(id: string, scoreBest = best, wonHard = hardWin): boolean {
+  const o = OUTFITS.find((x) => x.id === id)
+  if (!o) return false
+  return o.hard ? wonHard : scoreBest >= o.need
+}
+
+// All unlock keys for a given best score and Hard-win flag.
+function unlockedKeys(scoreBest = best, wonHard = hardWin): string[] {
+  const keys = OUTFITS.filter((o) => (o.hard ? wonHard : scoreBest >= o.need)).map((o) => o.id)
+  if (wonHard) keys.push('nightmare')
+  return keys
+}
+
+function activeOutfit() {
+  return OUTFITS.find((o) => o.id === outfitId) ?? OUTFITS[0]
 }
 
 // ---------- helpers ----------
@@ -407,11 +534,15 @@ let ac: AudioContext | null = null
 // sound at once and leave only his sounds on the speakers.
 let metalBus: GainNode | null = null
 let worldBus: GainNode | null = null
-let outBus: AudioNode | null = null // bus for the sounds made right now; null = speakers
+let musicGain: GainNode | null = null // music volume (hunt band and title tune)
+let sfxGain: GainNode | null = null // sound effects volume
+let voiceTitGain: GainNode | null = null // TIT-TAR's own voice clips
+let voiceWorldGain: GainNode | null = null // Tortas' voice clips (muted at the barn)
+let outBus: AudioNode | null = null // bus for the sounds made right now; null = sound effect bus
 let barnSolo = false // true while only TIT-TAR's sounds are heard at the barn
 
 function audioOut(): AudioNode {
-  return outBus ?? ac!.destination
+  return outBus ?? sfxGain ?? ac!.destination
 }
 
 function withBus<T>(bus: AudioNode | null, fn: () => T): T {
@@ -426,11 +557,32 @@ function withBus<T>(bus: AudioNode | null, fn: () => T): T {
 
 function ensureBuses() {
   if (!ac || metalBus) return
+  sfxGain = ac.createGain()
+  sfxGain.gain.value = settings.sfx
+  sfxGain.connect(ac.destination)
+  musicGain = ac.createGain()
+  musicGain.gain.value = settings.music
+  musicGain.connect(ac.destination)
   metalBus = ac.createGain()
-  metalBus.connect(ac.destination)
+  metalBus.connect(musicGain)
   worldBus = ac.createGain()
-  worldBus.connect(ac.destination)
+  worldBus.connect(sfxGain)
+  voiceTitGain = ac.createGain()
+  voiceTitGain.gain.value = settings.voice
+  voiceTitGain.connect(ac.destination)
+  voiceWorldGain = ac.createGain()
+  voiceWorldGain.gain.value = barnSolo ? 0 : settings.voice
+  voiceWorldGain.connect(ac.destination)
   musicTarget = -1
+}
+
+// Push the volume and motion options to the audio nodes and the page.
+function applyVolumes() {
+  if (musicGain) musicGain.gain.value = settings.music
+  if (sfxGain) sfxGain.gain.value = settings.sfx
+  if (voiceTitGain) voiceTitGain.gain.value = settings.voice
+  if (voiceWorldGain) voiceWorldGain.gain.value = barnSolo ? 0 : settings.voice
+  app.classList.toggle('reduce-motion', settings.reduceMotion)
 }
 
 let musicTarget = -1 // last hunt band volume target that was scheduled
@@ -457,6 +609,10 @@ function setBarnSolo(on: boolean) {
   const t = ac.currentTime
   worldBus.gain.cancelScheduledValues(t)
   worldBus.gain.setTargetAtTime(on ? 0 : 1, t, 0.025)
+  if (voiceWorldGain) {
+    voiceWorldGain.gain.cancelScheduledValues(t)
+    voiceWorldGain.gain.setTargetAtTime(on ? 0 : settings.voice, t, 0.025)
+  }
   setMusicTarget(on ? 0 : voiceTalking() ? METAL_DUCK : 1)
 }
 
@@ -468,7 +624,7 @@ function ensureAudio() {
       ac = null
     }
   }
-  if (ac && ac.state === 'suspended') void ac.resume()
+  if (ac && ac.state === 'suspended' && !paused) void ac.resume()
   ensureBuses()
   decodeSamples()
   decodeVoiceClips()
@@ -933,11 +1089,13 @@ function updateChip(dt: number) {
   }
   chipAcc += dt
   let guard = 0
-  while (chipAcc >= CHIP_STEP && guard < 6) {
-    chipAcc -= CHIP_STEP
-    chipTick()
-    guard++
-  }
+  withBus(musicGain, () => {
+    while (chipAcc >= CHIP_STEP && guard < 6) {
+      chipAcc -= CHIP_STEP
+      chipTick()
+      guard++
+    }
+  })
 }
 
 const sfx = {
@@ -945,6 +1103,16 @@ const sfx = {
   collect: () => {
     tone(880, 880, 0.09, 'sine', 0.15)
     tone(1320, 1320, 0.14, 'sine', 0.15, 0.07)
+  },
+  // Power-up pickup: a bright rising chirp.
+  power: () => {
+    tone(660, 990, 0.1, 'triangle', 0.11)
+    tone(990, 1320, 0.14, 'triangle', 0.1, 0.08)
+  },
+  // A shield blocked a hit.
+  shieldBreak: () => {
+    tone(260, 720, 0.12, 'square', 0.07)
+    noiseBurst(0.1, 0.06, 0.02, 3000, 1.4)
   },
   splat: () => tone(150, 60, 0.1, 'sawtooth', 0.06),
   deny: () => {
@@ -1065,6 +1233,24 @@ function resetWorld(seed?: number) {
   strokes = 0
   episodeCause = 'hunt'
   lastTimeRecord = false
+  paused = false
+  spicyT = 0
+  boostT = 0
+  shieldT = 0
+  radarT = 0
+  combo = 0
+  comboT = 0
+  bestCombo = 0
+  kingBonus = false
+  pounderBonus = false
+  noStrokeBonus = false
+  lastBonusTotal = 0
+  justUnlocked = []
+  lastMedal = null
+  lastMedalNew = false
+  pendingScore = null
+  lastSavedName = ''
+  fireHeld = false
   inv.cheetos = 0
   inv.michelada = 0
   score = 0
@@ -1147,15 +1333,34 @@ function resetWorld(seed?: number) {
     obstacles.push({ x: b.x, y: b.y, w: b.w, h: b.h, kind: 'barn', tone: 0 })
   }
 
-  for (let i = 0; i < 12; i++) {
-    tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
-  }
-  for (let i = 0; i < 9; i++) {
-    const vertical = rng() < 0.5
-    tryPlace('car', vertical ? 58 : 112, vertical ? 112 : 58, 4, Math.floor(rng() * CAR_TONES.length))
-  }
-  for (let i = 0; i < 20; i++) {
-    tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
+  // BACKSTAGE is the second map: long barricade walls split the floor into new lanes.
+  if (stage === 'backstage') {
+    for (let i = 0; i < 9; i++) {
+      const vertical = rng() < 0.5
+      if (vertical) tryPlace('wall', 58, 220 + rng() * 130, 12, i)
+      else tryPlace('wall', 240 + rng() * 140, 58, 12, i)
+    }
+    for (let i = 0; i < 5; i++) {
+      tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
+    }
+    for (let i = 0; i < 5; i++) {
+      const vertical = rng() < 0.5
+      tryPlace('car', vertical ? 58 : 112, vertical ? 112 : 58, 4, Math.floor(rng() * CAR_TONES.length))
+    }
+    for (let i = 0; i < 8; i++) {
+      tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
+    }
+  } else {
+    for (let i = 0; i < 12; i++) {
+      tryPlace('tower', 150 + rng() * 80, 108 + rng() * 56, 10, Math.floor(rng() * TOWER_ACCENTS.length))
+    }
+    for (let i = 0; i < 9; i++) {
+      const vertical = rng() < 0.5
+      tryPlace('car', vertical ? 58 : 112, vertical ? 112 : 58, 4, Math.floor(rng() * CAR_TONES.length))
+    }
+    for (let i = 0; i < 20; i++) {
+      tryPlace('tree', 54, 54, 0, Math.floor(rng() * 3))
+    }
   }
 
   // Tortas: far from TIT-TAR, spread out from each other, never inside a tower.
@@ -1198,19 +1403,19 @@ function resetWorld(seed?: number) {
       tx: s.x,
       ty: s.y,
       caught: false,
-      discovered: false,
+      discovered: rushMode, // Torta Rush: every Torta starts awake
       wanderT: 0,
       bubble: '',
       bubbleT: 0,
-      tauntT: 0.8 + rng() * 1.6,
+      tauntT: rushMode ? 0.15 + rng() * 0.5 : 0.8 + rng() * 1.6,
       lastLine: -1,
       bob: rng() * TAU,
       voicePitch: voice.pitch,
       voiceRate: voice.rate,
       excitedT: 0,
       color: def.color,
-      specialT: 2.2 + rng() * 2.5,
-      chargeT: 3.5 + rng() * 2.5,
+      specialT: rushMode ? 0.7 + rng() * 1.4 : 2.2 + rng() * 2.5,
+      chargeT: rushMode ? 1.1 + rng() * 1.4 : 3.5 + rng() * 2.5,
       chargeTime: 0,
       chargeVx: 0,
       chargeVy: 0,
@@ -1299,17 +1504,24 @@ function addText(x: number, y: number, text: string, color: string) {
 
 function shoot() {
   player.cool = FIRE_COOLDOWN
+  // Spicy tacos split into three shots for a few seconds.
+  const angles = spicyT > 0 ? [-0.17, 0, 0.17] : [0]
+  for (const off of angles) {
+    const a = player.aim + off
+    const dx = Math.cos(a)
+    const dy = Math.sin(a)
+    tacos.push({
+      x: player.x + dx * 44,
+      y: player.y - 12 + dy * 42,
+      vx: dx * TACO_SPEED,
+      vy: dy * TACO_SPEED,
+      angle: a,
+      life: TACO_LIFE,
+    })
+  }
   const dx = Math.cos(player.aim)
   const dy = Math.sin(player.aim)
-  tacos.push({
-    x: player.x + dx * 44,
-    y: player.y - 12 + dy * 42,
-    vx: dx * TACO_SPEED,
-    vy: dy * TACO_SPEED,
-    angle: player.aim,
-    life: TACO_LIFE,
-  })
-  spawnParticles(player.x + dx * 48, player.y - 12 + dy * 46, ['#ffe066', '#f7b733'], 3, 70)
+  spawnParticles(player.x + dx * 48, player.y - 12 + dy * 46, spicyT > 0 ? ['#ff6b2c', '#ffd84d', '#ff2d2d'] : ['#ffe066', '#f7b733'], 3, 70)
   sfx.shoot()
 }
 
@@ -1337,7 +1549,7 @@ function speakTitClip(id: string, text: string, pitch = 0.62, rate = 1.0, maxQue
     }
     u.pitch = clamp(pitch, 0.1, 2)
     u.rate = clamp(rate, 0.5, 2)
-    u.volume = 1
+    u.volume = settings.voice
     bubbleUtterance = u
     queueSpeak(u, maxQueued)
   } catch {
@@ -1357,10 +1569,17 @@ function collectItem(item: Item) {
   inv[item.kind]++
   huntT = huntLimit
   score += 50
+  // Every snack gives a power-up: Cheetos = triple tacos, Michelada = speed, and a radar ping.
+  if (item.kind === 'cheetos') spicyT = SPICY_TIME
+  else boostT = BOOST_TIME
+  radarT = RADAR_TIME
   spawnParticles(item.x, item.y, ITEM_COLORS[item.kind], 12, 210)
   addText(item.x, item.y - 28, item.kind === 'cheetos' ? '+50 ¡CHEETOS!' : '+50 ¡MICHELADA!', '#fff3c4')
+  addText(item.x, item.y - 54, item.kind === 'cheetos' ? '🌶 TRIPLE TACO!' : '⚡ SPEED BOOST!', item.kind === 'cheetos' ? '#ff9d2e' : '#6ed0ff')
+  addText(item.x, item.y - 80, '📡 TORTA RADAR!', '#b48cff')
   bumpStat(item.kind)
   sfx.collect()
+  sfx.power()
   speakTitTar(item.kind === 'cheetos' ? '¡Cheetos! ¡Sí!' : '¡Michelada! ¡Órale!')
 }
 
@@ -1374,9 +1593,24 @@ function hitTorta(t: Torta) {
     t.bubbleT = 0
     caughtCount++
     huntT = huntLimit
-    score += 500
+    // Combo: catch Tortas within COMBO_WINDOW seconds of each other.
+    combo = comboT > 0 ? combo + 1 : 1
+    comboT = COMBO_WINDOW
+    bestCombo = Math.max(bestCombo, combo)
+    const mult = Math.min(combo, COMBO_MAX)
+    const pts = 500 * mult
+    score += pts
+    // Catch reward: a short shield and a little speed boost.
+    shieldT = Math.max(shieldT, SHIELD_TIME)
+    boostT = Math.max(boostT, 2.5)
+    // King and Pounder bonuses are added once in finishRun.
+    if (t.king) kingBonus = true
+    if (t.pounder) pounderBonus = true
     spawnParticles(t.x, t.y - 10, ['#ff6fb5', '#ff9ccf', '#ffd34d', '#ff4757'], 18, 230, true)
-    addText(t.x, t.y - 72, '¡TORTA ATRAPADA! +500', '#ff9ccf')
+    addText(t.x, t.y - 72, `¡TORTA ATRAPADA! +${pts}`, '#ff9ccf')
+    if (mult > 1) addText(t.x, t.y - 98, `COMBO x${mult}!`, '#ffd34d')
+    if (t.king) addText(t.x, t.y - 124, `KING BONUS +${KING_BONUS}`, '#ffd34d')
+    else if (t.pounder) addText(t.x, t.y - 124, `POUNDER BONUS +${POUNDER_BONUS}`, '#5fb0ff')
     bumpStat('tortas')
     sfx.catchTorta()
     speakTorta(t, 'aypapi', '¡Ay, papi!')
@@ -1431,7 +1665,15 @@ function updateFx(dt: number) {
   }
 }
 
-function startEpisode(cause: EpisodeCause = 'hunt') {
+function startEpisode(cause: EpisodeCause = 'hunt'): boolean {
+  // A shield from a caught Torta blocks one bad event (stroke, bacon, King, Pounder or chancla).
+  if (shieldT > 0) {
+    shieldT = 0
+    addText(player.x, player.y - 126, '¡SHIELD! ¡ESCUDO!', '#6ed0ff')
+    spawnParticles(player.x, player.y - 40, ['#6ed0ff', '#bfe4ff', '#ffffff'], 18, 230, true)
+    sfx.shieldBreak()
+    return false
+  }
   const massive = cause === 'king'
   kingAttack = massive
   episodeCause = cause
@@ -1440,7 +1682,7 @@ function startEpisode(cause: EpisodeCause = 'hunt') {
   alarmT = 0
   bubblesMuted = true // no chatter, the heart alarm takes over
   cancelSpeech()
-  app.classList.add('quake')
+      if (!settings.reduceMotion) app.classList.add('quake')
   const colors = cause === 'bacon' ? ['#ff4d4d', '#c2562f', '#ffb37a'] : cause === 'pounder' ? ['#5fb0ff', '#bfe4ff', '#ffd34d'] : ['#ff4d4d', '#ff8c8c']
   spawnParticles(player.x, player.y - 40, massive ? ['#ff2d3d', '#ff6fb5', '#ffd34d', '#ffffff'] : colors, massive ? 26 : 12, massive ? 260 : 170, true)
   addText(
@@ -1453,6 +1695,7 @@ function startEpisode(cause: EpisodeCause = 'hunt') {
   else sfx.stroke()
   // His own line plays over the heart alarm, even though the other chatter is paused.
   if (!massive && cause !== 'pounder') speakTitClip('tit-stroke', '¡Ay, Mi Corazón!', 0.58, 0.95, 1)
+  return true
 }
 
 // The King Torta is starving: get too close and she gives TIT-TAR a massive heart attack.
@@ -1460,7 +1703,10 @@ function kingHeartAttack(t: Torta) {
   kingSafeT = kingStrokeTime + 2.2
   t.bubble = KING_LINE
   t.bubbleT = 3.6
-  startEpisode('king')
+  if (!startEpisode('king')) {
+    t.bubbleT = 1.2
+    return
+  }
   addText(t.x, t.y - 104, '¡MASSIVE HEART ATTACK!', '#ff2d3d')
   spawnParticles(t.x, t.y - 30, ['#ff2d3d', '#ff6fb5', '#ffd34d'], 18, 230, true)
   // Her line plays over the heart alarm, even though the other chatter is paused.
@@ -1584,7 +1830,7 @@ async function playVoiceClip(id: string, nonce: number) {
   src.connect(gain)
   // TIT-TAR's lines stay on the speakers; other voices go through the world
   // bus so a safe-space solo can silence them at once.
-  gain.connect(id.startsWith('tit-') ? ac.destination : worldBus ?? ac.destination)
+  gain.connect(id.startsWith('tit-') ? voiceTitGain ?? ac.destination : voiceWorldGain ?? worldBus ?? ac.destination)
   voiceSrc = src
   voiceGainNode = gain
   voiceClipId = id
@@ -1679,7 +1925,7 @@ function speakExcited() {
       }
       u.pitch = clamp(t.voicePitch, 0.1, 2)
       u.rate = clamp(t.voiceRate * 1.06, 0.5, 2)
-      u.volume = 1
+      u.volume = settings.voice
       bubbleUtterance = u
       queueSpeak(u, 8)
     }
@@ -1737,6 +1983,7 @@ function pickWanderTarget(t: Torta) {
 }
 
 function update(dt: number) {
+  if (paused) return
   animTime += dt
   updateFx(dt)
   updateEcg(dt)
@@ -1747,6 +1994,15 @@ function update(dt: number) {
   if (barnSoloHold > 0) barnSoloHold -= dt
   if (chanclaSlowT > 0) chanclaSlowT -= dt
   if (kingSafeT > 0) kingSafeT -= dt
+  // Power-up timers and the combo window.
+  if (spicyT > 0) spicyT -= dt
+  if (boostT > 0) boostT -= dt
+  if (shieldT > 0) shieldT -= dt
+  if (radarT > 0) radarT -= dt
+  if (comboT > 0) {
+    comboT -= dt
+    if (comboT <= 0) combo = 0
+  }
   updateMetal(dt)
   // Quiet the band while someone talks (a Torta, the King Torta or TIT-TAR); the barn solo mutes it.
   setMusicTarget(barnSolo ? 0 : voiceTalking() ? METAL_DUCK : 1)
@@ -1784,7 +2040,9 @@ function update(dt: number) {
     }
   } else if (winIn <= 0) {
     huntT -= dt
-    if (huntT <= 0) startEpisode('hunt')
+    if (huntT <= 0) {
+      if (!startEpisode('hunt')) huntT = huntLimit // the shield blocked the stroke
+    }
     // Low-timer warning: heartbeat, flashing monitor and TIT-TAR's own warning line.
     if (episodeT <= 0 && huntT > 0 && huntT <= LOW_WARN_TIME) {
       lowWarnT -= dt
@@ -1823,6 +2081,7 @@ function update(dt: number) {
   // He is slow and shaky during the attack, and slower for a moment after a chancla hit.
   let moveSpeed = episodeT > 0 ? PLAYER_SPEED * (kingAttack ? 0.4 : 0.55) : PLAYER_SPEED
   if (chanclaSlowT > 0) moveSpeed *= 0.55
+  if (boostT > 0) moveSpeed *= BOOST_MUL
   player.x += mx * moveSpeed * dt
   player.y += my * moveSpeed * dt
   resolveObstacles(player, player.r)
@@ -1841,8 +2100,9 @@ function update(dt: number) {
   }
 
   // --- aim and fire ---
-  const autoTarget = touch.id >= 0 ? pickAutoTarget() : null
-  if (touch.id >= 0) {
+  const touching = touch.id >= 0 || fireHeld
+  const autoTarget = touching ? pickAutoTarget() : null
+  if (touching) {
     if (autoTarget) player.aim = Math.atan2(autoTarget.y - player.y, autoTarget.x - player.x)
     else if (mlen > 0.15) player.aim = Math.atan2(my, mx)
   } else {
@@ -1864,7 +2124,7 @@ function update(dt: number) {
   // (or at the safety cap), then the other sounds come back.
   if (barnSolo && barnJoyT <= 0 && (barnSoloHold <= 0 || (!voiceBusy && speechQueue <= 0))) setBarnSolo(false)
   player.cool -= dt
-  const wantFire = episodeT <= 0 && chanclaSlowT <= 1.0 && (mouse.down || keys.has('Space') || (touch.id >= 0 && autoTarget !== null))
+  const wantFire = episodeT <= 0 && chanclaSlowT <= 1.0 && (mouse.down || keys.has('Space') || (touch.id >= 0 && autoTarget !== null) || fireHeld)
   if (wantFire && player.cool <= 0) shoot()
 
   // --- tacos ---
@@ -1924,11 +2184,18 @@ function update(dt: number) {
     // The barn is the safe space: a chancla cannot hit TIT-TAR there.
     if (!dead && episodeT <= 0 && winIn <= 0 && barnJoyT <= 0) {
       if (Math.hypot(player.x - c.x, player.y - c.y - 12) < player.r + 14) {
-        chanclaSlowT = CHANCLA_SLOW_TIME
-        spawnParticles(player.x, player.y - 30, ['#ffd34d', '#f7b733', '#ff6b6b'], 10, 170)
-        addText(player.x, player.y - 126, '¡AY, LA CHANCLA!', '#ffd34d')
-        sfx.chanclaHit()
         dead = true
+        if (shieldT > 0) {
+          shieldT = 0
+          spawnParticles(player.x, player.y - 30, ['#6ed0ff', '#bfe4ff', '#ffffff'], 14, 200, true)
+          addText(player.x, player.y - 126, '¡SHIELD! ¡ESCUDO!', '#6ed0ff')
+          sfx.shieldBreak()
+        } else {
+          chanclaSlowT = CHANCLA_SLOW_TIME
+          spawnParticles(player.x, player.y - 30, ['#ffd34d', '#f7b733', '#ff6b6b'], 10, 170)
+          addText(player.x, player.y - 126, '¡AY, LA CHANCLA!', '#ffd34d')
+          sfx.chanclaHit()
+        }
       }
     }
     if (dead) chanclas.splice(i, 1)
@@ -1990,8 +2257,7 @@ function update(dt: number) {
           t.chargeTime = 0
           t.chargeT = 5 + Math.random() * 2.5
           spawnParticles(t.x, t.y - 20, ['#5fb0ff', '#bfe4ff', '#ffd34d'], 16, 230, true)
-          addText(t.x, t.y - 120, '¡POUNDED!', '#5fb0ff')
-          startEpisode('pounder')
+          if (startEpisode('pounder')) addText(t.x, t.y - 120, '¡POUNDED!', '#5fb0ff')
         }
         resolveObstacles(t, 32)
         continue
@@ -2170,13 +2436,23 @@ function update(dt: number) {
 
 function finishRun() {
   phase = 'won'
+  paused = false
   metalOn = false
   setBarnSolo(false)
   episodeT = 0
   kingAttack = false
   app.classList.remove('quake')
+  try {
+    window.speechSynthesis?.resume()
+  } catch {
+    // speech is optional
+  }
+  const beforeKeys = unlockedKeys()
+  // Bonuses: time bonus, no-stroke run, King and Pounder catches.
   lastBonus = Math.max(0, 900 - Math.floor(elapsed) * 5)
-  score += lastBonus
+  noStrokeBonus = strokes === 0
+  lastBonusTotal = (noStrokeBonus ? NO_STROKE_BONUS : 0) + (kingBonus ? KING_BONUS : 0) + (pounderBonus ? POUNDER_BONUS : 0)
+  score += lastBonus + lastBonusTotal
   if (score > best) {
     best = score
     try {
@@ -2195,6 +2471,35 @@ function finishRun() {
       // ignore storage failures
     }
   }
+  // A win on Hard unlocks NIGHTMARE mode and the HEAVY METAL outfit.
+  if (difficulty === 'hard' && !hardWin) {
+    hardWin = true
+    try {
+      localStorage.setItem('tittar-hardwin', '1')
+    } catch {
+      // ignore storage failures
+    }
+  }
+  justUnlocked = unlockedKeys().filter((k) => !beforeKeys.includes(k))
+  // Daily Hunt medal and daily history.
+  if (runDaily) {
+    const today = todayKey()
+    const medal = medalFor(elapsed)
+    lastMedal = medal
+    const prev = dailyMedals[today]
+    lastMedalNew = !prev || elapsed < prev.time
+    if (lastMedalNew) {
+      dailyMedals[today] = { time: elapsed, score, medal: medal ? medal.key : '', diff: difficulty }
+      try {
+        localStorage.setItem('tittar-daily', JSON.stringify(dailyMedals))
+      } catch {
+        // ignore storage failures
+      }
+    }
+  }
+  // Top 10 score table: ask for initials when the score qualifies.
+  lastSavedName = ''
+  pendingScore = scores.length < 10 || score > scores[scores.length - 1].score ? { score, time: elapsed, mode: modeLabel(), date: todayKey() } : null
   sfx.win()
   speakTitClip('tit-win', '¡Tortas Cazadas! I Am The Greatest!', 0.62, 1.0, 1)
   hudEl.classList.remove('on')
@@ -2206,10 +2511,12 @@ function finishRun() {
 // ---------- drawing ----------
 
 function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number) {
-  ctx.fillStyle = '#29242b' // trampled festival field
+  const backstage = stage === 'backstage'
+  ctx.fillStyle = backstage ? '#1c1b27' : '#29242b' // backstage floor or trampled festival field
   ctx.fillRect(left, top, right - left, bottom - top)
 
-  // Grass tufts and pebbles, placed by cell hash so they never move.
+  // Grass tufts and pebbles on the festival field, tape marks on the backstage floor.
+  // Both are placed by cell hash so they never move.
   const cell = 110
   const gx0 = Math.floor(left / cell)
   const gx1 = Math.floor(right / cell)
@@ -2220,7 +2527,14 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
       const h = hash2(gx, gy)
       const x = gx * cell + hash2(gx + 7, gy) * cell
       const y = gy * cell + hash2(gx, gy + 11) * cell
-      if (h < 0.55) {
+      if (backstage) {
+        ctx.fillStyle = h < 0.3 ? '#262435' : '#15141f'
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(h * 2.2)
+        ctx.fillRect(-16 - h * 10, -3, 32 + h * 20, 6)
+        ctx.restore()
+      } else if (h < 0.55) {
         ctx.fillStyle = h < 0.28 ? '#2e4034' : '#1d2822'
         ctx.beginPath()
         ctx.ellipse(x, y, 14 + h * 16, 7 + h * 8, h * 3, 0, TAU)
@@ -2237,16 +2551,16 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
 
   // Roads.
   for (const r of ROAD_RECTS) {
-    ctx.fillStyle = '#3a3f49'
+    ctx.fillStyle = backstage ? '#2a2c3c' : '#3a3f49'
     ctx.fillRect(r.x, r.y, r.w, r.h)
   }
-  ctx.strokeStyle = '#5d626c'
+  ctx.strokeStyle = backstage ? '#55587a' : '#5d626c'
   ctx.lineWidth = 4
   ctx.strokeRect(-6, WORLD_H / 2 - ROAD / 2, WORLD_W + 12, ROAD)
   ctx.strokeRect(WORLD_W / 2 - ROAD / 2, -6, ROAD, WORLD_H + 12)
 
   // Dashed center lines.
-  ctx.strokeStyle = 'rgba(232,195,65,0.75)'
+  ctx.strokeStyle = backstage ? 'rgba(255,180,72,0.8)' : 'rgba(232,195,65,0.75)'
   ctx.lineWidth = 6
   ctx.setLineDash([34, 30])
   ctx.beginPath()
@@ -2260,16 +2574,16 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
   // Plaza at the crossroads.
   const px = WORLD_W / 2
   const py = WORLD_H / 2
-  ctx.fillStyle = '#7c6850'
+  ctx.fillStyle = backstage ? '#463b55' : '#7c6850'
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R, 0, TAU)
   ctx.fill()
-  ctx.strokeStyle = '#d9c39a'
+  ctx.strokeStyle = backstage ? '#d9c7ff' : '#d9c39a'
   ctx.lineWidth = 10
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R - 8, 0, TAU)
   ctx.stroke()
-  ctx.strokeStyle = 'rgba(217,195,154,0.35)'
+  ctx.strokeStyle = backstage ? 'rgba(217,199,255,0.35)' : 'rgba(217,195,154,0.35)'
   ctx.lineWidth = 3
   ctx.beginPath()
   ctx.arc(px, py, PLAZA_R * 0.58, 0, TAU)
@@ -2278,7 +2592,7 @@ function drawGround(ctx: CanvasRenderingContext2D, left: number, top: number, ri
     const a = (i / 12) * TAU
     const bx = px + Math.cos(a) * (PLAZA_R - 34)
     const by = py + Math.sin(a) * (PLAZA_R - 34)
-    ctx.fillStyle = i % 2 ? '#ffcf5e' : '#ff8c5a'
+    ctx.fillStyle = backstage ? (i % 2 ? '#6ed0ff' : '#ff8cc6') : i % 2 ? '#ffcf5e' : '#ff8c5a'
     ctx.beginPath()
     ctx.arc(bx, by, 6, 0, TAU)
     ctx.fill()
@@ -2512,19 +2826,28 @@ function drawFestival(ctx: CanvasRenderingContext2D, left: number, top: number, 
         s += w + space
       }
     }
-    arcText('HEAVY METAL FESTIVAL', PLAZA_R - 48, 22, 'rgba(255,120,60,0.92)')
+    const backstage = stage === 'backstage'
+    arcText(
+      backstage ? 'BACKSTAGE BASH' : 'HEAVY METAL FESTIVAL',
+      PLAZA_R - 48,
+      22,
+      backstage ? 'rgba(110,208,255,0.92)' : 'rgba(255,120,60,0.92)',
+    )
     ctx.font = '900 28px "Arial Black", Impact, sans-serif'
-    ctx.fillStyle = 'rgba(255,211,77,0.85)'
+    ctx.fillStyle = backstage ? 'rgba(255,140,200,0.9)' : 'rgba(255,211,77,0.85)'
     ctx.strokeStyle = 'rgba(16,6,10,0.85)'
     ctx.lineWidth = 4.5
-    ctx.strokeText('MOSH PIT', px, py + PLAZA_R * 0.62)
-    ctx.fillText('MOSH PIT', px, py + PLAZA_R * 0.62)
+    const lowLabel = backstage ? 'CREW ONLY' : 'MOSH PIT'
+    ctx.strokeText(lowLabel, px, py + PLAZA_R * 0.62)
+    ctx.fillText(lowLabel, px, py + PLAZA_R * 0.62)
     ctx.restore()
-    // crowd moshing around the pit ring
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * TAU
-      const r = PLAZA_R + 22
-      drawMosher(ctx, px + Math.cos(a) * r, py + Math.sin(a) * r, time, i * 0.137 + 0.2)
+    // crowd moshing around the pit ring (the festival only)
+    if (!backstage) {
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * TAU
+        const r = PLAZA_R + 22
+        drawMosher(ctx, px + Math.cos(a) * r, py + Math.sin(a) * r, time, i * 0.137 + 0.2)
+      }
     }
   }
   // Props spread over the rest of the barrio by cell hash.
@@ -2673,6 +2996,65 @@ function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, animTime: numb
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('LOUD', o.w / 2, 16)
+  } else if (o.kind === 'wall') {
+    // Backstage barricade: a steel-framed road case with hazard stripes.
+    const vertical = o.h > o.w
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'
+    roundRect(ctx, 8, 10, o.w, o.h, 8)
+    ctx.fill()
+    ctx.fillStyle = '#15131d'
+    ctx.strokeStyle = '#565a7a'
+    ctx.lineWidth = 3
+    roundRect(ctx, 0, 0, o.w, o.h, 8)
+    ctx.fill()
+    ctx.stroke()
+    ctx.save()
+    roundRect(ctx, 6, 6, o.w - 12, o.h - 12, 5)
+    ctx.clip()
+    ctx.fillStyle = o.tone % 2 ? '#ffd34d' : '#ff9d2e'
+    if (vertical) {
+      for (let y = -o.w; y < o.h + o.w; y += 26) {
+        ctx.beginPath()
+        ctx.moveTo(0, y)
+        ctx.lineTo(o.w, y + 18)
+        ctx.lineTo(o.w, y + 30)
+        ctx.lineTo(0, y + 12)
+        ctx.closePath()
+        ctx.fill()
+      }
+    } else {
+      for (let x = -o.h; x < o.w + o.h; x += 26) {
+        ctx.beginPath()
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x + 12, 0)
+        ctx.lineTo(x + 30, o.h)
+        ctx.lineTo(x + 18, o.h)
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+    ctx.fillStyle = 'rgba(12,10,18,0.45)'
+    ctx.fillRect(0, 0, o.w, o.h)
+    ctx.restore()
+    ctx.fillStyle = '#3a3550'
+    ctx.fillRect(0, 0, o.w, 10)
+    ctx.fillRect(0, o.h - 10, o.w, 10)
+    ctx.fillStyle = '#c9cbe0'
+    for (const [cx2, cy2] of [[3, 3], [o.w - 9, 3], [3, o.h - 9], [o.w - 9, o.h - 9]]) {
+      ctx.fillRect(cx2, cy2, 6, 6)
+    }
+    ctx.save()
+    ctx.translate(o.w / 2, o.h / 2)
+    if (vertical) ctx.rotate(-Math.PI / 2)
+    ctx.font = '900 15px "Arial Black", Impact, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#141018'
+    ctx.strokeText('STAGE', 0, 0)
+    ctx.fillStyle = '#ffe9a8'
+    ctx.fillText('STAGE', 0, 0)
+    ctx.restore()
   } else if (o.kind === 'car') {
     const color = CAR_TONES[o.tone % CAR_TONES.length]
     const vertical = o.h > o.w
@@ -2785,7 +3167,26 @@ function drawSnackIcon(ctx: CanvasRenderingContext2D, kind: ItemKind, x: number,
 
 function drawTortas(ctx: CanvasRenderingContext2D, time: number) {
   for (const t of tortas) {
-    if (!t.discovered) continue
+    if (!t.discovered) {
+      // Radar ping: a pulsing ring shows where a hidden Torta stands.
+      if (!t.caught && radarT > 0) {
+        const p = 0.5 + 0.5 * Math.sin(time * 8)
+        ctx.save()
+        ctx.strokeStyle = `rgba(180,140,255,${(0.45 + p * 0.45).toFixed(2)})`
+        ctx.lineWidth = 4
+        ctx.setLineDash([10, 8])
+        ctx.beginPath()
+        ctx.arc(t.x, t.y, 46 + p * 14, 0, TAU)
+        ctx.stroke()
+        ctx.setLineDash([])
+        ctx.fillStyle = '#b48cff'
+        ctx.beginPath()
+        ctx.arc(t.x, t.y - 8, 12 + p * 4, 0, TAU)
+        ctx.fill()
+        ctx.restore()
+      }
+      continue
+    }
     const hop = !t.caught && t.excitedT > 0 ? Math.abs(Math.sin(time * 11 + t.id * 1.3)) * 14 : 0
     const bob = (t.caught ? Math.sin(time * 6 + t.id) * 3 : Math.sin(time * 2.4 + t.id * 1.7) * 3) - hop
     const king = t.king
@@ -3215,6 +3616,7 @@ function drawChanclas(ctx: CanvasRenderingContext2D) {
 function drawPlayer(ctx: CanvasRenderingContext2D) {
   const p = player
   const img = images.titTar
+  const fit = activeOutfit()
   // The whole photo is the sprite, top to bottom, in a sticker frame.
   const h = 152
   const w = h * (img.width / img.height)
@@ -3235,10 +3637,13 @@ function drawPlayer(ctx: CanvasRenderingContext2D) {
   const x0 = -w / 2
   const y0 = -h
   roundRect(ctx, x0 - 6, y0 - 6, w + 12, h + 12, 22)
-  ctx.fillStyle = '#ffe9a8'
+  ctx.fillStyle = fit.frame
+  ctx.shadowColor = fit.glow
+  ctx.shadowBlur = fit.id === 'classic' ? 0 : 24
   ctx.fill()
+  ctx.shadowBlur = 0
   ctx.lineWidth = 3.5
-  ctx.strokeStyle = '#2a1c12'
+  ctx.strokeStyle = fit.edge
   ctx.stroke()
   ctx.save()
   roundRect(ctx, x0, y0, w, h, 17)
@@ -3250,6 +3655,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D) {
   const ax = Math.cos(p.aim)
   const ay = Math.sin(p.aim)
   drawTaco(ctx, p.x + ax * 54, p.y - 14 + ay * 46, 1.6, p.aim)
+  // Shield from a caught Torta: a glowing blue ring.
+  if (shieldT > 0) {
+    ctx.save()
+    ctx.strokeStyle = `rgba(110,208,255,${(0.5 + 0.35 * Math.sin(animTime * 8)).toFixed(2)})`
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.arc(p.x, p.y - 24, 62 + Math.sin(animTime * 6) * 4, 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+  }
 }
 
 function drawParticles(ctx: CanvasRenderingContext2D) {
@@ -3325,7 +3740,7 @@ function drawEdgeMarkers(ctx: CanvasRenderingContext2D) {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
   if (phase !== 'playing') return
   for (const t of tortas) {
-    if (t.caught || !t.discovered) continue
+    if (t.caught || (!t.discovered && radarT <= 0)) continue
     const sx = (t.x - cam.x) * view.zoom + view.w / 2
     const sy = (t.y - cam.y) * view.zoom + view.h / 2
     const m = 46
@@ -3386,12 +3801,16 @@ app.innerHTML = `
       <div class="stat drink" id="stat-michelada" title="Micheladas in the bag"><img src="/images/michelada.png" alt="" /><span><b id="v-michelada">0</b><i>Michelada</i></span></div>
       <div class="stat" id="stat-tortas" title="Tortas caught"><img src="/images/torta-1.webp" alt="" style="height:32px;width:24px;object-fit:cover;object-position:50% 15%;border-radius:6px" /><span><b id="v-tortas">0/2</b><i>Tortas</i></span></div>
       <div class="stat" id="stat-time" title="Time on the hunt"><span><b id="v-time">0:00</b><i>Time</i></span></div>
+      <div class="stat combo" id="stat-combo" title="Catch Tortas fast to build a combo"><span><b id="v-combo">x2</b><i>Combo</i></span></div>
     </div>
     <div class="hud-btns">
+      <button id="pause" title="Pause (P)" aria-label="Pause">⏸</button>
       <button id="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
       <button id="mute" title="Mute (M)" aria-label="Mute">🔊</button>
     </div>
   </div>
+  <div id="powers"></div>
+  <button id="fire" type="button" aria-label="Hold to shoot tacos">🌮 FIRE</button>
   <div id="overlay"></div>
   <div id="rotate-hint">↻ TURN YOUR PHONE SIDEWAYS FOR THE FULL VIEW</div>
 `
@@ -3401,13 +3820,18 @@ const hudEl = document.getElementById('hud')!
 const overlayEl = document.getElementById('overlay')!
 const muteBtn = document.getElementById('mute') as HTMLButtonElement
 const fullBtn = document.getElementById('full') as HTMLButtonElement
+const pauseBtn = document.getElementById('pause') as HTMLButtonElement
+const fireBtn = document.getElementById('fire') as HTMLButtonElement
+const powersEl = document.getElementById('powers')!
+const comboStatEl = document.getElementById('stat-combo')!
+const comboValEl = document.getElementById('v-combo')!
 const valEls = {
   cheetos: document.getElementById('v-cheetos')!,
   michelada: document.getElementById('v-michelada')!,
   tortas: document.getElementById('v-tortas')!,
   time: document.getElementById('v-time')!,
 }
-const lastHud = { cheetos: -1, michelada: -1, tortas: -1, time: '' }
+const lastHud = { cheetos: -1, michelada: -1, tortas: -1, time: '', combo: -1, powers: '-' }
 
 function bumpStat(kind: ItemKind | 'tortas' | 'tortaHit') {
   if (kind === 'tortaHit') {
@@ -3452,10 +3876,37 @@ function updateHud() {
     lastHud.time = timeStr
     valEls.time.textContent = timeStr
   }
+  // Combo counter: shown from x2 up, with the multiplier capped at COMBO_MAX.
+  const comboShown = combo >= 2 ? Math.min(combo, COMBO_MAX) : 0
+  if (lastHud.combo !== comboShown) {
+    lastHud.combo = comboShown
+    comboStatEl.classList.toggle('on', comboShown > 0)
+    if (comboShown > 0) comboValEl.textContent = `x${comboShown}`
+  }
+  // Active power-up chips with the seconds left.
+  const chips: string[] = []
+  if (spicyT > 0) chips.push(`<span class="pw spicy">🌶 TRIPLE ${Math.ceil(spicyT)}s</span>`)
+  if (boostT > 0) chips.push(`<span class="pw boost">⚡ SPEED ${Math.ceil(boostT)}s</span>`)
+  if (shieldT > 0) chips.push(`<span class="pw shield">🛡 SHIELD ${Math.ceil(shieldT)}s</span>`)
+  if (radarT > 0) chips.push(`<span class="pw radar">📡 RADAR ${Math.ceil(radarT)}s</span>`)
+  const powerHtml = phase === 'playing' ? chips.join('') : ''
+  if (lastHud.powers !== powerHtml) {
+    lastHud.powers = powerHtml
+    powersEl.innerHTML = powerHtml
+  }
 }
 
 function renderTitle() {
   const D = DIFFICULTY[difficulty]
+  const diffs: Difficulty[] = ['relaxed', 'normal', 'hard']
+  if (hardWin) diffs.push('nightmare')
+  const todayMedal = dailyMedals[todayKey()]?.medal
+  const outfitBtns = OUTFITS.map((o) => {
+    const ok = outfitUnlocked(o.id)
+    const on = outfitId === o.id
+    const tip = ok ? o.name : `Locked: ${o.hard ? 'win on Hard' : `reach ${o.need} best score`}`
+    return `<button type="button" class="mode-btn outfit${on ? ' on' : ''}${ok ? '' : ' locked'}" data-outfit="${o.id}" aria-pressed="${on}" title="${tip}"${ok ? '' : ' disabled'}><span class="sw" style="background:${o.frame}"></span>${ok ? o.name : `🔒 ${o.name}`}</button>`
+  }).join('')
   overlayEl.innerHTML = `
     <div class="card title-card">
       <div class="hero">
@@ -3470,9 +3921,11 @@ function renderTitle() {
       <div class="how">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</div>
         <div><kbd>Mouse</kbd> aim &nbsp;·&nbsp; <kbd>Click</kbd> or <kbd>Space</kbd>: shoot tacos</div>
-        <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>Esc</kbd> leaves full screen</div>
+        <div><kbd>M</kbd> mute &nbsp;·&nbsp; <kbd>F</kbd> full screen &nbsp;·&nbsp; <kbd>P</kbd> or <kbd>Esc</kbd> pause</div>
         <div><b class="warn">Hurry:</b> a snack every ${D.huntLimit} seconds, or TIT-TAR strokes out for ${D.strokeTime} seconds (no tacos). The last ${LOW_WARN_TIME} seconds beep and flash.</div>
-        <div><b class="warn">Modes:</b> Relaxed is calmer, Hard is meaner. Daily Hunt plays today's map for everyone.</div>
+        <div><b class="warn">Modes:</b> Relaxed is calmer, Hard is meaner${hardWin ? ', Nightmare is brutal' : ' (Nightmare unlocks after a Hard win)'}. Daily Hunt plays today's map for everyone: ${medalHint()}. Torta Rush wakes every Torta and halves your snack timer.</div>
+        <div><b class="warn">Power-ups:</b> Cheetos give a spicy triple taco, Michelada gives a speed boost, and every snack sends a radar ping. Catching a Torta gives a short shield and speed.</div>
+        <div><b class="warn">Combo &amp; scores:</b> catch Tortas within ${COMBO_WINDOW} seconds for a combo up to x${COMBO_MAX}. King +${KING_BONUS}, Pounder +${POUNDER_BONUS}, no-stroke run +${NO_STROKE_BONUS}. Top 10 scores are saved on this device.</div>
         <div><b class="warn">Chanclas:</b> classic Tortas throw a chancla when you get close. It slows TIT-TAR and blocks tacos for a second.</div>
         <div><b class="warn">Metal fest:</b> the barrio is one big heavy metal festival, with blast beats, cymbals and guitar riffs while you hunt. <kbd>M</kbd> mutes everything.</div>
         <div><b class="warn">Bacon:</b> touch a moving bacon slice and TIT-TAR strokes out at once. Dodge them, or shoot them!</div>
@@ -3480,15 +3933,30 @@ function renderTitle() {
         <div><b class="warn">TORTA POUNDER:</b> she pounds the festival in a white crop top, tight jeans and a blue frame. Get close and she charges at TIT-TAR: dodge her or get pounded for ${POUNDER_STROKE_TIME} seconds. Catch her like any other Torta: carry both snacks and hit her with a taco.</div>
         <div><b class="warn">Shoot bacon:</b> destroy a bacon slice with a taco and the Tortas get excited and hop around for a moment.</div>
         <div><b class="warn">Safe space:</b> THE CL@W OF DE@TH B@RN has a barn in each of the 4 quadrants of the map. Touch one and TIT-TAR celebrates, spins around in happy circles, and his snack timer jumps to ${D.barnLimit} seconds instead of ${D.huntLimit}. While he celebrates, only TIT-TAR's sounds are heard and every other sound stops.</div>
-        <div>On a phone: turn it sideways for the full view; drag to move, TIT-TAR aims and shoots by himself</div>
+        <div><b class="warn">Stages:</b> Festival, or Backstage with new STAGE barricade walls. Pick an outfit for TIT-TAR as you unlock them.</div>
+        <div>On a phone: turn it sideways for the full view; drag to move, and TIT-TAR aims and shoots by himself. The big 🌮 FIRE button shoots too.</div>
       </div>
       <div class="modes">
         <div class="mode-group" role="group" aria-label="Difficulty">
-          ${(['relaxed', 'normal', 'hard'] as Difficulty[])
+          ${diffs
             .map((d) => `<button type="button" class="mode-btn${difficulty === d ? ' on' : ''}" data-diff="${d}" aria-pressed="${difficulty === d}">${DIFFICULTY[d].label}</button>`)
             .join('')}
         </div>
-        <button type="button" class="mode-btn daily${dailyHunt ? ' on' : ''}" data-daily="1" aria-pressed="${dailyHunt}">📅 DAILY HUNT · ${dailyLabel()}</button>
+        <div class="mode-group" role="group" aria-label="Stage">
+          ${(['festival', 'backstage'] as Stage[])
+            .map((s) => `<button type="button" class="mode-btn${stage === s ? ' on' : ''}" data-stage="${s}" aria-pressed="${stage === s}">${s === 'festival' ? 'FESTIVAL' : 'BACKSTAGE'}</button>`)
+            .join('')}
+        </div>
+        <button type="button" class="mode-btn daily${dailyHunt ? ' on' : ''}" data-daily="1" aria-pressed="${dailyHunt}">📅 DAILY HUNT · ${dailyLabel()}${todayMedal ? ` ${MEDAL_EMOJI[todayMedal] ?? ''}` : ''}</button>
+        <button type="button" class="mode-btn rush${rushMode ? ' on' : ''}" data-rush="1" aria-pressed="${rushMode}">⚡ TORTA RUSH</button>
+      </div>
+      <div class="modes outfit-row">
+        <span class="modes-label">TIT-TAR OUTFIT</span>
+        <div class="mode-group" role="group" aria-label="TIT-TAR outfit">${outfitBtns}</div>
+      </div>
+      <div class="tools">
+        <button type="button" class="mode-btn" id="options">⚙ OPTIONS</button>
+        <button type="button" class="mode-btn" id="scores">🏆 TOP 10</button>
       </div>
       <button class="btn" id="play" type="button">START THE HUNT</button>
       <p class="best">Starts in full screen &nbsp;·&nbsp; Best score: <b>${best}</b>${bestTime ? ` &nbsp;·&nbsp; Best time: <b>${formatTime(bestTime)}</b>` : ''}</p>
@@ -3506,12 +3974,28 @@ function renderTitle() {
 }
 
 function renderWin() {
-  const mode = `${DIFFICULTY[difficulty].label}${runDaily ? ` · DAILY HUNT ${todayKey()}` : ''}`
+  const mode = modeLabel()
   const faces = tortas
     .map(
       (t) => `<div class="win-pick" style="--c:${t.color}"><img src="${IMG_SRC[t.img]}" alt="${t.name}" /><span>${t.name}</span></div>`,
     )
     .join('')
+  const bonusNote = [
+    noStrokeBonus ? `NO STROKE +${NO_STROKE_BONUS}` : '',
+    kingBonus ? `KING +${KING_BONUS}` : '',
+    pounderBonus ? `POUNDER +${POUNDER_BONUS}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const unlockHtml = justUnlocked.map((k) => `<p class="unlock">🔓 UNLOCKED: ${UNLOCK_LABELS[k] ?? k}</p>`).join('')
+  const medalHtml = runDaily
+    ? `<p class="medal ${lastMedal ? lastMedal.key : 'none'}">${lastMedal ? `${lastMedal.emoji} ${lastMedal.name} MEDAL!` : 'NO MEDAL TODAY'}${lastMedalNew && dailyMedals[todayKey()] ? ' · NEW DAILY BEST!' : ''}</p><p class="medal-note">${medalHint()}</p>`
+    : ''
+  const hsHtml = pendingScore
+    ? `<div class="hs-form"><label for="initials">🏆 TOP 10 SCORE! ENTER YOUR INITIALS</label><div class="hs-row"><input id="initials" type="text" maxlength="3" value="${escHtml(lastName)}" autocomplete="off" spellcheck="false" aria-label="Your initials" /><button class="btn" id="save-score" type="button">SAVE SCORE</button></div></div>`
+    : lastSavedName
+      ? `<p class="saved">✓ SAVED TO THE TOP 10 AS ${escHtml(lastSavedName)}!</p>`
+      : ''
   overlayEl.innerHTML = `
     <div class="card win-card">
       <h1><span>¡TORTAS CAZADAS!</span></h1>
@@ -3520,30 +4004,38 @@ function renderWin() {
         ${faces}
       </div>
       ${strokes === 0 ? '<p class="flawless">★ NO STROKE RUN! ★</p>' : ''}
+      ${medalHtml}
+      ${unlockHtml}
       <div class="rows">
         <div>Score<b>${score}</b></div>
         <div>Time<b>${formatTime(elapsed)}${lastTimeRecord ? '<i>NEW BEST!</i>' : ''}</b></div>
         <div>Time bonus<b>+${lastBonus}</b></div>
+        <div>Bonuses<b>+${lastBonusTotal}</b>${bonusNote ? `<i>${bonusNote}</i>` : ''}</div>
+        <div>Best combo<b>x${Math.max(1, Math.min(bestCombo, COMBO_MAX))}</b></div>
         <div>Best score<b>${best}</b></div>
         <div>Best time<b>${bestTime ? formatTime(bestTime) : '—'}</b></div>
         <div>Strokes<b>${strokes}</b></div>
         <div>Mode<b class="mode-val">${mode}</b></div>
       </div>
       <p class="lede">TIT-TAR got his Cheetos, his Micheladas and his Tortas. The barrio is safe tonight.</p>
+      ${hsHtml}
       <div class="win-btns">
         <button class="btn" id="play" type="button">HUNT AGAIN</button>
         <button class="btn btn-alt" id="share" type="button">SHARE MY SCORE</button>
         <button class="btn btn-alt" id="back" type="button">TITLE</button>
       </div>
       <div id="share-fallback"></div>
+      <h2 class="table-title">TOP 10 SCORES</h2>
+      ${scoresTableHtml()}
     </div>
   `
 }
 
 // Share the win result with the phone share sheet, or copy it to the clipboard.
 function shareResult(btn: HTMLButtonElement) {
-  const mode = `${DIFFICULTY[difficulty].label}${runDaily ? ` · Daily Hunt ${todayKey()}` : ''}`
-  const text = `TIT-TAR THE TORTA HUNTER — I caught all ${tortas.length} Tortas in ${formatTime(elapsed)} with ${score} points (${mode}${strokes === 0 ? ', no stroke' : ''}). Can you beat me? https://dcminer80.dpdns.org`
+  const mode = modeLabel()
+  const comboText = bestCombo > 1 ? `, best combo x${Math.min(bestCombo, COMBO_MAX)}` : ''
+  const text = `TIT-TAR THE TORTA HUNTER — I caught all ${tortas.length} Tortas in ${formatTime(elapsed)} with ${score} points (${mode}${strokes === 0 ? ', no stroke' : ''}${comboText}). Can you beat me? https://dcminer80.dpdns.org`
   const done = (label: string) => {
     btn.textContent = label
     setTimeout(() => {
@@ -3573,15 +4065,189 @@ function shareResult(btn: HTMLButtonElement) {
   copy()
 }
 
+function escHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+}
+
+function scoresTableHtml() {
+  if (!scores.length) return '<p class="no-scores">No scores yet. Win a hunt to get on the board.</p>'
+  const rows = scores
+    .map((r, i) => `<tr><td>${i + 1}</td><td class="nm">${escHtml(r.name)}</td><td>${r.score}</td><td>${formatTime(r.time)}</td><td class="md">${escHtml(r.mode)}</td></tr>`)
+    .join('')
+  return `<table class="score-table"><thead><tr><th>#</th><th>Name</th><th>Score</th><th>Time</th><th>Mode</th></tr></thead><tbody>${rows}</tbody></table>`
+}
+
+// Save the pending Top 10 score with the initials from the win card.
+function saveScore() {
+  if (!pendingScore) return
+  const input = document.getElementById('initials') as HTMLInputElement | null
+  const raw = (input?.value ?? lastName).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'TIT'
+  lastName = raw
+  try {
+    localStorage.setItem('tittar-name', lastName)
+  } catch {
+    // ignore storage failures
+  }
+  const row: ScoreRow = { ...pendingScore, name: lastName }
+  scores.push(row)
+  scores.sort((a, b) => b.score - a.score || a.time - b.time)
+  scores = scores.slice(0, 10)
+  pendingScore = null
+  lastSavedName = lastName
+  try {
+    localStorage.setItem('tittar-scores', JSON.stringify(scores))
+  } catch {
+    // ignore storage failures
+  }
+  renderWin()
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem('tittar-opts', JSON.stringify(settings))
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function optionsHtml(): string {
+  const row = (key: 'music' | 'voice' | 'sfx', label: string) => {
+    const v = Math.round(settings[key] * 100)
+    return `<label class="opt"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${v}" data-vol="${key}" aria-label="${label} volume" /><b data-volval="${key}">${v}%</b></label>`
+  }
+  return `<div class="opts">
+    ${row('music', 'Music')}
+    ${row('voice', 'Voices')}
+    ${row('sfx', 'Sound effects')}
+    <label class="opt check"><input type="checkbox" data-motion="1"${settings.reduceMotion ? ' checked' : ''} /><span>Reduce motion (less shake and flashing)</span></label>
+  </div>`
+}
+
+function renderOptions() {
+  overlayEl.innerHTML = `
+    <div class="card">
+      <h1><span>OPTIONS</span></h1>
+      <p class="lede">Set the volume and motion. The game saves these on this device.</p>
+      ${optionsHtml()}
+      <div class="win-btns"><button class="btn btn-alt" id="options-back" type="button">DONE</button></div>
+    </div>
+  `
+  overlayEl.classList.add('on')
+}
+
+function renderScores() {
+  const entries = Object.entries(dailyMedals)
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .slice(0, 8)
+  const dailyHtml = entries.length
+    ? `<h2 class="table-title">DAILY HUNT HISTORY</h2>
+      <div class="daily-hist">${entries
+        .map(([k, v]) => `<div class="dh-row"><b>${k}</b><span>${v.medal ? `${MEDAL_EMOJI[v.medal] ?? ''} ${v.medal.toUpperCase()}` : 'NO MEDAL'}</span><span>${formatTime(v.time)}</span><span>${DIFFICULTY[v.diff]?.label ?? v.diff}</span></div>`)
+        .join('')}</div>`
+    : ''
+  overlayEl.innerHTML = `
+    <div class="card">
+      <h1><span>TOP 10</span></h1>
+      ${scoresTableHtml()}
+      <p class="medal-note">Daily Hunt medals: ${medalHint()}</p>
+      ${dailyHtml}
+      <div class="win-btns"><button class="btn btn-alt" id="scores-back" type="button">BACK</button></div>
+    </div>
+  `
+  overlayEl.classList.add('on')
+}
+
+// Pause card: shown over the frozen hunt.
+function renderPause() {
+  overlayEl.innerHTML = `
+    <div class="card">
+      <h1><span>PAUSED</span></h1>
+      <p class="lede">Take a breath. The Tortas wait for you.</p>
+      ${optionsHtml()}
+      <div class="win-btns">
+        <button class="btn" id="resume" type="button">RESUME</button>
+        <button class="btn btn-alt" id="restart" type="button">RESTART</button>
+        <button class="btn btn-alt" id="pause-title" type="button">TITLE</button>
+      </div>
+    </div>
+  `
+  overlayEl.classList.add('on')
+}
+
+function pauseGame() {
+  if (phase !== 'playing' || paused) return
+  paused = true
+  keys.clear()
+  mouse.down = false
+  touch.id = -1
+  touch.dx = 0
+  touch.dy = 0
+  fireHeld = false
+  app.classList.remove('quake')
+  setMusicTarget(0)
+  try {
+    void ac?.suspend()
+  } catch {
+    // audio pause is optional
+  }
+  try {
+    window.speechSynthesis?.pause()
+  } catch {
+    // speech is optional
+  }
+  renderPause()
+}
+
+function resumeGame() {
+  if (!paused) return
+  paused = false
+  overlayEl.classList.remove('on')
+  overlayEl.innerHTML = ''
+  try {
+    void ac?.resume()
+  } catch {
+    // audio resume is optional
+  }
+  try {
+    window.speechSynthesis?.resume()
+  } catch {
+    // speech is optional
+  }
+  metalAcc = 0
+  chipAcc = 0
+  last = performance.now()
+  if (episodeT > 0 && !settings.reduceMotion) app.classList.add('quake')
+}
+
+function togglePause() {
+  if (phase !== 'playing') return
+  if (paused) resumeGame()
+  else pauseGame()
+}
+
 // Back to the title card from the win screen.
 function toTitle() {
   phase = 'title'
+  paused = false
   metalOn = false
   setBarnSolo(false)
   episodeT = 0
   app.classList.remove('quake')
   app.classList.remove('playing')
   hudEl.classList.remove('on')
+  powersEl.innerHTML = ''
+  lastHud.combo = -1
+  lastHud.powers = '-'
+  try {
+    void ac?.resume()
+  } catch {
+    // audio resume is optional
+  }
+  try {
+    window.speechSynthesis?.resume()
+  } catch {
+    // speech is optional
+  }
   renderTitle()
 }
 
@@ -3656,7 +4322,7 @@ function speakLine(text: string, pitch: number, rate: number) {
     }
     u.pitch = clamp(pitch, 0.1, 2)
     u.rate = clamp(rate, 0.5, 2)
-    u.volume = 1
+    u.volume = settings.voice
     // Wait for the current line to finish. Skip the line if two are already waiting.
     if (!queueSpeak(u, 2)) return
     bubbleUtterance = u
@@ -3721,19 +4387,56 @@ muteBtn.addEventListener('click', () => {
   muteBtn.blur()
 })
 
+pauseBtn.addEventListener('click', () => {
+  togglePause()
+  pauseBtn.blur()
+})
+
+// Big phone fire button: hold it to shoot at the nearest snack or Torta.
+fireBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault()
+  ensureAudio()
+  if (phase !== 'playing' || paused) return
+  fireHeld = true
+  try {
+    fireBtn.setPointerCapture(e.pointerId)
+  } catch {
+    // ignore
+  }
+})
+const releaseFire = () => {
+  fireHeld = false
+}
+fireBtn.addEventListener('pointerup', releaseFire)
+fireBtn.addEventListener('pointercancel', releaseFire)
+fireBtn.addEventListener('lostpointercapture', releaseFire)
+
 overlayEl.addEventListener('click', (e) => {
-  const btn = (e.target as HTMLElement).closest('button')
+  const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
   if (!btn) {
     // A click on the title screen wakes the sound, so the title music can play.
     if (phase === 'title') ensureAudio()
     return
   }
+  if (btn.disabled) return
   ensureAudio()
   const diff = btn.dataset.diff as Difficulty | undefined
   if (diff && diff in DIFFICULTY) {
+    if (diff === 'nightmare' && !hardWin) return
     difficulty = diff
     try {
       localStorage.setItem('tittar-diff', diff)
+    } catch {
+      // ignore storage failures
+    }
+    renderTitle()
+    return
+  }
+  const st = btn.dataset.stage
+  if (st === 'festival' || st === 'backstage') {
+    stage = st
+    try {
+      localStorage.setItem('tittar-stage', stage)
     } catch {
       // ignore storage failures
     }
@@ -3745,8 +4448,58 @@ overlayEl.addEventListener('click', (e) => {
     renderTitle()
     return
   }
+  if (btn.dataset.rush !== undefined) {
+    rushMode = !rushMode
+    try {
+      localStorage.setItem('tittar-rush', rushMode ? '1' : '0')
+    } catch {
+      // ignore storage failures
+    }
+    renderTitle()
+    return
+  }
+  if (btn.dataset.outfit) {
+    if (outfitUnlocked(btn.dataset.outfit)) {
+      outfitId = btn.dataset.outfit
+      try {
+        localStorage.setItem('tittar-outfit', outfitId)
+      } catch {
+        // ignore storage failures
+      }
+      renderTitle()
+    }
+    return
+  }
+  if (btn.id === 'options') {
+    renderOptions()
+    return
+  }
+  if (btn.id === 'options-back' || btn.id === 'scores-back') {
+    renderTitle()
+    return
+  }
+  if (btn.id === 'scores') {
+    renderScores()
+    return
+  }
+  if (btn.id === 'resume') {
+    resumeGame()
+    return
+  }
+  if (btn.id === 'restart') {
+    startRun()
+    return
+  }
+  if (btn.id === 'pause-title') {
+    toTitle()
+    return
+  }
+  if (btn.id === 'save-score') {
+    saveScore()
+    return
+  }
   if (btn.id === 'share') {
-    shareResult(btn as HTMLButtonElement)
+    shareResult(btn)
     return
   }
   if (btn.id === 'back') {
@@ -3754,6 +4507,34 @@ overlayEl.addEventListener('click', (e) => {
     return
   }
   startRun()
+})
+
+// Options sliders and the reduce-motion checkbox.
+overlayEl.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement
+  if (el.dataset.vol) {
+    const key = el.dataset.vol as 'music' | 'voice' | 'sfx'
+    settings[key] = clamp(Number(el.value) / 100, 0, 1)
+    const label = overlayEl.querySelector(`[data-volval="${key}"]`)
+    if (label) label.textContent = `${Math.round(settings[key] * 100)}%`
+    saveSettings()
+    applyVolumes()
+  } else if (el.dataset.motion !== undefined) {
+    settings.reduceMotion = el.checked
+    saveSettings()
+    applyVolumes()
+    if (settings.reduceMotion) app.classList.remove('quake')
+    else if (episodeT > 0 && phase === 'playing' && !paused) app.classList.add('quake')
+  }
+})
+
+// Enter in the initials box saves the Top 10 score.
+overlayEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.target as HTMLElement).id === 'initials') {
+    e.preventDefault()
+    e.stopPropagation()
+    saveScore()
+  }
 })
 
 // Browsers block sound until the first click or tap, so wake the audio on any
@@ -3776,7 +4557,7 @@ function deepUtterance(text: string): SpeechSynthesisUtterance | null {
     u.lang = 'en-US'
     u.rate = 0.85
     u.pitch = 0.3 // deep announcer voice (original intro sound)
-    u.volume = 1
+    u.volume = settings.voice
     // Original pick: a deep male English voice when the system has one.
     const voices = synth.getVoices()
     if (voices.length) {
@@ -3828,7 +4609,7 @@ function speakDeep(text: string) {
     }
     u.pitch = 0.7 // deep like the announcer, but closer to a real voice
     u.rate = 0.95
-    u.volume = 1
+    u.volume = settings.voice
     // Let whoever is talking finish first.
     if (!queueSpeak(u, 2)) return
     bubbleUtterance = u
@@ -3874,6 +4655,15 @@ function dailyLabel(): string {
   return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()
 }
 
+// One line that names the run: difficulty, rush, stage and Daily Hunt.
+function modeLabel(sep = ' · '): string {
+  return `${DIFFICULTY[difficulty].label}${rushMode ? `${sep}TORTA RUSH` : ''}${stage === 'backstage' ? `${sep}BACKSTAGE` : ''}${runDaily ? `${sep}DAILY HUNT ${todayKey()}` : ''}`
+}
+
+function medalHint(): string {
+  return DAILY_MEDALS.map((m) => `${m.emoji} ${m.name.toLowerCase()} ≤ ${formatTime(m.max)}`).join(' · ')
+}
+
 function startRun() {
   const d = DIFFICULTY[difficulty]
   huntLimit = d.huntLimit
@@ -3883,7 +4673,14 @@ function startRun() {
   kingRange = d.kingRange
   baconCount = d.baconCount
   tortaSpeedMul = d.tortaSpeed
+  // Torta Rush: every Torta starts awake (resetWorld) and the snack timer is short.
+  if (rushMode) {
+    huntLimit = Math.max(5, Math.round(d.huntLimit * 0.5))
+    tortaSpeedMul *= 1.15
+  }
   runDaily = dailyHunt
+  paused = false
+  if (ac && ac.state === 'suspended') void ac.resume()
   resetWorld(runDaily ? dailySeed() : undefined)
   metalOn = true
   introT = INTRO_TIME
@@ -3893,7 +4690,13 @@ function startRun() {
   hudEl.classList.add('on')
   hudEl.classList.add('intro')
   app.classList.add('playing')
+  applyVolumes()
   // Start the sound first, while the click still counts as a user action.
+  try {
+    window.speechSynthesis?.resume()
+  } catch {
+    // speech is optional
+  }
   sfx.intro()
   speakIntro()
   void enterFullscreen()
@@ -3901,6 +4704,8 @@ function startRun() {
   lastHud.michelada = -1
   lastHud.tortas = -1
   lastHud.time = ''
+  lastHud.combo = -1
+  lastHud.powers = '-'
   updateHud()
   mouse.x = view.w / 2 + 120
   mouse.y = view.h / 2
@@ -3912,10 +4717,19 @@ function startRun() {
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault()
   if (phase === 'title') ensureAudio() // a key press wakes the sound on the title screen
-  keys.add(e.code)
-  if (e.code === 'KeyM') toggleMute()
+  if (e.code === 'KeyM' && !e.repeat) toggleMute()
   if (e.code === 'KeyF' && !e.repeat) toggleFullscreen()
-  if (e.code === 'Enter' && phase !== 'playing') {
+  // P or Esc pauses and resumes a hunt.
+  if ((e.code === 'KeyP' || e.code === 'Escape') && phase === 'playing' && !e.repeat) {
+    togglePause()
+    return
+  }
+  if (paused) {
+    if (e.code === 'Enter' && !e.repeat) resumeGame()
+    return
+  }
+  keys.add(e.code)
+  if (e.code === 'Enter' && phase !== 'playing' && (e.target as HTMLElement | null)?.tagName !== 'INPUT') {
     ensureAudio()
     startRun()
   }
@@ -3931,6 +4745,7 @@ window.addEventListener('blur', () => {
   touch.id = -1
   touch.dx = 0
   touch.dy = 0
+  fireHeld = false
 })
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -4012,7 +4827,7 @@ function render() {
   ctx.fillRect(0, 0, view.w, view.h)
   ctx.save()
   ctx.translate(view.w / 2, view.h / 2)
-  if (episodeT > 0) ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16)
+  if (episodeT > 0 && !settings.reduceMotion) ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16)
   ctx.scale(view.zoom, view.zoom)
   ctx.translate(-cam.x, -cam.y)
   const halfW = view.w / (2 * view.zoom) + 60
@@ -4121,7 +4936,7 @@ function drawScreenFx(ctx: CanvasRenderingContext2D) {
     return
   }
   const ep = episodeT > 0
-  const pulse = 0.5 + 0.5 * Math.sin(animTime * 14)
+  const pulse = settings.reduceMotion ? 0.6 : 0.5 + 0.5 * Math.sin(animTime * 14)
   const showLow = !ep && winIn <= 0 && huntT > 0 && huntT <= LOW_WARN_TIME // last seconds before a stroke
 
   // Red danger vignette while he strokes out.
@@ -4251,7 +5066,7 @@ function drawScreenFx(ctx: CanvasRenderingContext2D) {
     ctx.translate(view.w / 2, view.h * 0.34)
     const s = 1 + pulse * 0.05
     ctx.scale(s, s)
-    ctx.rotate(Math.sin(animTime * 30) * 0.015)
+    if (!settings.reduceMotion) ctx.rotate(Math.sin(animTime * 30) * 0.015)
     ctx.font = `900 italic ${size}px "Arial Black", Impact, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -4302,6 +5117,7 @@ async function boot() {
     console.error(err)
     return
   }
+  applyVolumes()
   setMuteIcon()
   try {
     window.speechSynthesis?.getVoices() // warm up the voice list
@@ -4391,6 +5207,24 @@ async function boot() {
           hitTorta(t)
         }
       },
+      // Local-only check helpers: grab the next snack or catch one Torta.
+      grab(kind: ItemKind) {
+        const it = items.find((x) => !x.taken && x.kind === kind)
+        if (it) collectItem(it)
+      },
+      catchTorta(i: number) {
+        const t = tortas[i]
+        if (!t || t.caught) return
+        inv.cheetos++
+        inv.michelada++
+        hitTorta(t)
+      },
+      get elapsed() {
+        return elapsed
+      },
+      get winIn() {
+        return winIn
+      },
       get view() {
         return view
       },
@@ -4439,6 +5273,76 @@ async function boot() {
       get bestTime() {
         return bestTime
       },
+      get paused() {
+        return paused
+      },
+      get combo() {
+        return combo
+      },
+      get comboT() {
+        return comboT
+      },
+      get bestCombo() {
+        return bestCombo
+      },
+      get spicyT() {
+        return spicyT
+      },
+      get boostT() {
+        return boostT
+      },
+      get shieldT() {
+        return shieldT
+      },
+      get radarT() {
+        return radarT
+      },
+      get stage() {
+        return stage
+      },
+      get rush() {
+        return rushMode
+      },
+      get hardWin() {
+        return hardWin
+      },
+      get justUnlocked() {
+        return justUnlocked
+      },
+      get scores() {
+        return scores
+      },
+      get pendingScore() {
+        return pendingScore
+      },
+      get lastMedal() {
+        return lastMedal
+      },
+      get dailyMedals() {
+        return dailyMedals
+      },
+      get settings() {
+        return settings
+      },
+      get outfit() {
+        return outfitId
+      },
+      get lastBonusTotal() {
+        return lastBonusTotal
+      },
+      get bonusFlags() {
+        return { kingBonus, pounderBonus, noStrokeBonus }
+      },
+      get fireHeld() {
+        return fireHeld
+      },
+      get musicGain() {
+        return musicGain ? musicGain.gain.value : -1
+      },
+      get sfxGain() {
+        return sfxGain ? sfxGain.gain.value : -1
+      },
+      togglePause,
     }
   }
   renderTitle()

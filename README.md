@@ -9,12 +9,20 @@ catches all seven Tortas to win.
 Created by Developer: Doug Cimini (a.k.a. ~Z3r0~Divisi0n~3rr0r~).
 
 Plain TypeScript and Canvas 2D, bundled with Vite. No extra libraries and no
-backend. The game runs fully in the browser and saves the best score and best
-time in `localStorage` (keys `tittar-best` and `tittar-best-time`).
+backend. The game runs fully in the browser and saves progress in `localStorage`:
+best score and time (`tittar-best`, `tittar-best-time`), Top 10 scores
+(`tittar-scores`), Daily Hunt medals (`tittar-daily`), difficulty and mode
+choices, options (`tittar-opts`), unlocks (`tittar-hardwin`) and the TIT-TAR
+outfit (`tittar-outfit`).
 
-Pick **Relaxed**, **Normal** or **Hard** on the title screen, or turn on
-**Daily Hunt** for the same map every player gets that day. On a phone you can
-add the game to the home screen, play offline after the first visit, and a
+Pick **Relaxed**, **Normal** or **Hard** on the title screen, or **Nightmare**
+after your first Hard win. Turn on **Daily Hunt** for the same map every player
+gets that day and earn a gold, silver or bronze medal, or turn on **Torta Rush**
+to wake every Torta with a short timer. Pick the **Festival** or **Backstage**
+map and an outfit for TIT-TAR as you unlock them. Pause with `P`, set the volume
+and reduce motion in the options, chase combos and bonuses, and put your
+initials on the local Top 10. On a phone you can add the game to the home
+screen, play offline after the first visit, hold the big FIRE button, and a
 hint asks you to turn the phone sideways while you play. The shared link shows
 a preview card with the game art.
 
@@ -113,13 +121,17 @@ friend:stay` again while it is up just shows the current link.
 
 - Move: `W` `A` `S` `D` or the arrow keys.
 - Aim: mouse. Shoot tacos: click or hold `Space`.
+- Pause: `P`, `Esc` or the ⏸ button. The pause card has RESUME, RESTART, TITLE
+  and the volume and motion options.
 - Mute: `M`.
 - Full screen: the hunt starts in full screen. Press `F` or the ⛶ button to
   switch it on or off. `Esc` leaves full screen.
 - Phone: turn the phone sideways for the full view. Drag anywhere to move;
   TIT-TAR aims and shoots automatically at the nearest snack, or at a Torta
-  once he carries both snacks. A banner reminds you to turn the phone sideways
-  while you play in portrait.
+  once he carries both snacks. Hold the big 🌮 FIRE button to shoot at the
+  nearest target too. The mute, pause and full screen buttons are bigger on
+  touch screens. A banner reminds you to turn the phone sideways while you
+  play in portrait.
 
 It runs in any modern browser on Windows or Mac (Chrome, Edge, Firefox,
 Safari). No install is needed.
@@ -133,18 +145,58 @@ Safari). No install is needed.
 - **Snacks:** 12 Cheetos bags and 12 Micheladas are scattered around the map
   and glow in the dark. Touch one or hit it with a taco to collect it (+50).
 - **Modes:** on the title screen choose **Relaxed**, **Normal** (default) or
-  **Hard** (`DIFFICULTY` in `src/main.ts`). The choice is saved in
-  `localStorage` (key `tittar-diff`):
+  **Hard** (`DIFFICULTY` in `src/main.ts`). **Nightmare** appears after your
+  first win on Hard. The choice is saved in `localStorage` (key `tittar-diff`):
 
   | Mode | Snack timer | Stroke | King Torta attack | King Torta reach | Bacon slices | Torta speed | Barn timer |
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | Relaxed | 20 s | 4 s | 7 s | 112 px | 6 | 0.85x | 40 s |
   | Normal | 14 s | 5 s | 10 s | 132 px | 10 | 1.0x | 30 s |
   | Hard | 10 s | 5 s | 12 s | 150 px | 14 | 1.15x | 24 s |
+  | Nightmare (unlocks after a Hard win) | 8 s | 6 s | 14 s | 160 px | 18 | 1.25x | 20 s |
 
 - **Daily Hunt:** the DAILY HUNT button on the title screen starts the same
   map for every player on that day. The layout comes from the local date
   (`todayKey`, `dailySeed`), not from a server. The win card shows the date.
+  Finish under 1:20 for 🥇 gold, 1:55 for 🥈 silver or 2:40 for 🥉 bronze
+  (`DAILY_MEDALS`). The best daily results are saved in `localStorage` (key
+  `tittar-daily`) and listed under the TOP 10 button; the Daily Hunt button
+  shows today's medal.
+- **Torta Rush:** the ⚡ TORTA RUSH button wakes all seven Tortas at once (they
+  start discovered and attack sooner) and halves the snack timer (at least
+  5 seconds). Tortas move 15% faster. The choice is saved in `tittar-rush`.
+- **Stages:** pick **FESTIVAL** (the open heavy metal festival) or **BACKSTAGE**
+  (a second map with dark stage floors, a BACKSTAGE BASH mosh pit and 9 STAGE
+  barricade walls that block movement and tacos). The choice is saved in
+  `tittar-stage`.
+- **Power-ups from snacks:** every snack gives a power-up.
+  - Cheetos: a spicy taco that splits into three shots for 8 seconds.
+  - Michelada: a speed boost for 5 seconds.
+  - Every snack also sends a Torta radar ping for 4 seconds: a pulsing marker
+    shows each hidden Torta, even far off screen.
+  - Catching a Torta gives a short shield (6 seconds) and a small speed boost.
+    The shield blocks the next bad event: a stroke, bacon, a chancla, the King
+    Torta's heart attack or the Pounder's charge. Active power-ups show as
+    chips above the heart monitor.
+- **Combo and bonuses:** catch Tortas within 7 seconds of each other to build
+  a combo multiplier (up to x5, so a fifth quick catch is worth 2500). Catching
+  the KING TORTA gives +300 and the TORTA POUNDER gives +200. A run with zero
+  strokes gives +1000. The win card lists the bonuses.
+- **Top 10 scores:** the win card shows the local Top 10 table and asks for
+  three initials when your score qualifies. The table and your initials are
+  saved in `localStorage` (keys `tittar-scores` and `tittar-name`). The
+  🏆 TOP 10 button on the title screen shows the table and the Daily Hunt
+  history.
+- **Unlockables:** TIT-TAR outfits change the color and glow of his frame:
+  CLASSIC (free), NEON (2500 best score), FIESTA (5000 best score) and HEAVY
+  METAL (win on Hard). A win on Hard also unlocks NIGHTMARE mode. The game
+  shows a message on the win card when you unlock something. The picked outfit
+  is saved in `tittar-outfit`.
+- **Pause and options:** press `P`, `Esc` or the ⏸ button during a hunt to
+  pause. The pause card lets you resume, restart or go back to the title, and
+  it has the same options as the ⚙ OPTIONS button on the title screen: volume
+  sliders for music, voices and sound effects, and a reduce-motion checkbox
+  (less screen shake and flashing). Options are saved in `tittar-opts`.
 - **Tortas:** the seven Tortas (five classic Tortas, the KING TORTA and the
   TORTA POUNDER) wander the festival and stay hidden until TIT-TAR gets close.
   Each classic Torta has her own name and color: ROSITA (pink), VERÓNICA
@@ -257,16 +309,21 @@ Safari). No install is needed.
   end of the screen). TIT-TAR's own lines always play at full volume.
 - **Win card:** the win screen shows every caught Torta in her own color, the
   score, the run time with a NEW BEST! mark if it is a new best time, the time
-  bonus, best score, best time, stroke count, mode and Daily Hunt date, the
-  NO STROKE RUN! badge for a clean run, and three buttons: HUNT AGAIN,
-  SHARE MY SCORE and TITLE. Share uses the phone share sheet when the browser
-  has one, otherwise it copies the result text to the clipboard, and if that
-  is blocked it shows the text in a box to copy by hand.
+  bonus, the run bonuses, best combo, best score, best time, stroke count and
+  mode (difficulty, Torta Rush, Backstage, Daily Hunt date), the
+  NO STROKE RUN! badge for a clean run, the Daily Hunt medal, unlock
+  messages, the initials box for a Top 10 score, the Top 10 table, and three
+  buttons: HUNT AGAIN, SHARE MY SCORE and TITLE. Share uses the phone share
+  sheet when the browser has one, otherwise it copies the result text to the
+  clipboard, and if that is blocked it shows the text in a box to copy by
+  hand.
 - **Phone install and offline play:** `public/manifest.webmanifest` and the
   icons in `public/icons/` let a phone add the game to the home screen (full
   screen, landscape). `public/sw.js` caches the game shell and build files, so
   after the first visit it opens without the internet. The title screen asks
-  phone players to turn the phone sideways (`#rotate-hint`).
+  phone players to turn the phone sideways (`#rotate-hint`). On touch screens
+  the mute, pause and full screen buttons grow to 52 pixels and a big 96-pixel
+  🌮 FIRE button appears at the bottom right for shooting without dragging.
 - **Title screen music:** while the title card is up, a looping NES-style
   chiptune tune plays (`chipTick`, `updateChip`, `CHIP_BPM = 168`, eight bars).
   It has the Mega Man 2 sound: a 25% pulse-wave lead melody, a 12.5% pulse
@@ -355,37 +412,43 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.4.0.
+Latest release: v1.5.0.
 
-### What is new in v1.4.0
+### What is new in v1.5.0
 
-- **Difficulty and Daily Hunt:** pick Relaxed, Normal or Hard on the title
-  screen, or turn on Daily Hunt to play the same map as every other player that
-  day.
-- **Special moves:** classic Tortas throw a chancla (sandal) that slows TIT-TAR.
-  The TORTA POUNDER charges at TIT-TAR and pounds him on a hit.
-- **Smarter Tortas:** they dodge incoming tacos, pick clear paths, avoid walls
-  and barns, and slide sideways when their way back is blocked.
-- **Five classic Tortas with their own colors and names:** ROSITA (pink),
-  VERÓNICA (green), DORITA (orange), VIOLETA (violet) and CELESTE (cyan).
-- **Low-timer warning:** in the last 5 seconds before a stroke the heartbeat
-  beeps, the monitor flashes, "TIT-TAR IS GETTING HUNGRY!" shows and TIT-TAR
-  says "I Need A Snack, Fast!".
-- **New TIT-TAR lines:** `tit-low` "I Need A Snack, Fast!", `tit-catch` "¡Torta
-  Atrapada! ¡Sí!", `tit-stroke` "¡Ay, Mi Corazón!" and `tit-win` "¡Tortas
-  Cazadas! I Am The Greatest!". These 4 lines currently use the browser voice
-  fallback until their clips are recorded.
-- **New win screen:** caught Tortas in their colors, score, time with NEW BEST!,
-  time bonus, best score, best time, stroke count, mode and Daily Hunt date,
-  the NO STROKE RUN! badge, and HUNT AGAIN / SHARE MY SCORE / TITLE buttons.
-- **Sound:** the metal band drops in volume while anyone speaks, and Torta
-  voices fade with distance from TIT-TAR.
-- **Phone and sharing:** add the game to a phone home screen, play offline after
-  the first visit, turn the phone sideways hint, and a link preview card with
-  the game art.
+- **Pause and options:** press `P`, `Esc` or the ⏸ button to pause a hunt.
+  The pause card has RESUME, RESTART, TITLE, volume sliders for music, voices
+  and sound effects, and a reduce-motion checkbox (less screen shake and
+  flashing). The same options are on the title screen under ⚙ OPTIONS.
+- **Power-ups from snacks:** Cheetos give a spicy taco that splits into three
+  shots for 8 seconds. Michelada gives a speed boost. Every snack sends a Torta
+  radar ping that shows where hidden Tortas are. Catching a Torta gives a short
+  shield that blocks one hit and a small speed boost.
+- **Combo and bonuses:** catch Tortas within 7 seconds of each other to build a
+  combo up to x5. King Torta +300, Torta Pounder +200, no-stroke run +1000.
+- **Top 10 scores:** the win card asks for three initials when your score makes
+  the local Top 10. The table is saved on your device and shown on the win card
+  and on the 🏆 TOP 10 title button.
+- **Daily Hunt medals:** finish under 1:20 for gold, 1:55 for silver or 2:40
+  for bronze. Daily results are saved and listed in the TOP 10 card.
+- **NIGHTMARE mode and TORTA RUSH:** Nightmare unlocks after your first win on
+  Hard (8 second snack timer, faster Tortas, more bacon). Torta Rush wakes all
+  seven Tortas at once and halves the snack timer.
+- **BACKSTAGE map:** a second map with a dark stage floor, new plaza text and 9
+  STAGE barricade walls. Pick FESTIVAL or BACKSTAGE on the title screen.
+- **TIT-TAR outfits:** CLASSIC (free), NEON (2500 best score), FIESTA (5000 best
+  score) and HEAVY METAL (win on Hard).
+- **Phone play:** a big 🌮 FIRE button to hold and shoot, and bigger mute,
+  pause and full screen buttons on touch screens.
+- The 4 new TIT-TAR lines (`tit-low`, `tit-catch`, `tit-stroke`, `tit-win`)
+  still use the browser voice fallback until their clips are recorded.
 
 ### Earlier releases
 
+- **v1.4.0:** Relaxed/Normal/Hard difficulty modes, Daily Hunt, chancla and
+  Pounder special moves, smarter Tortas, five named colored classic Tortas,
+  low-timer warning, the new win card with share, band ducking, voice distance
+  fade, phone install with offline play, and the link preview card.
 - **v1.3.1:** the plaza lettering "HEAVY METAL FESTIVAL" follows the top curve
   of the mosh pit, so all of it fits inside the circle and can be read, and
   "MOSH PIT" is brighter.
