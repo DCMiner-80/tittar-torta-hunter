@@ -4906,6 +4906,44 @@ function renderTitle() {
     </div>
   `
   overlayEl.classList.add('on')
+  fitTitleCard()
+  requestAnimationFrame(fitTitleCard)
+  // The card opening animation uses transform; fit again when it ends.
+  overlayEl.querySelector('.title-card')?.addEventListener('animationend', fitTitleCard, { once: true })
+}
+
+// Fit the start card inside a phone frame (landscape or upright). Desktop keeps its size.
+// The phone styles already fit most screens; this only scales the card down if the
+// browser bars or a smaller phone leave it no room.
+function fitTitleCard() {
+  if (!overlayEl.classList.contains('on')) return
+  const card = overlayEl.querySelector('.title-card') as HTMLElement | null
+  if (!card) return
+  card.style.zoom = ''
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  const phoneShape = window.innerWidth <= 520 || window.innerHeight <= 500
+  if (!coarse || !phoneShape) return
+  const cs = getComputedStyle(overlayEl)
+  const availW = overlayEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+  const availH = overlayEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+  if (availW <= 0 || availH <= 0) return
+  let zoom = 1
+  for (let i = 0; i < 3; i++) {
+    const r = card.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) break
+    const over = Math.min(availW / r.width, availH / r.height)
+    if (over >= 0.995) break
+    const next = Math.max(0.5, zoom * over * 0.995)
+    if (next === zoom) break
+    card.style.zoom = String(next)
+    const r2 = card.getBoundingClientRect()
+    if (r2.width > r.width * 0.995 && r2.height > r.height * 0.995) {
+      // This browser ignores zoom; put the card back.
+      card.style.zoom = zoom > 1 ? String(zoom) : ''
+      break
+    }
+    zoom = next
+  }
 }
 
 // Field guide: who is in the barrio, how she moves and what the snacks do.
@@ -6159,8 +6197,11 @@ function resize() {
   view.zoom = clamp(Math.min(view.w / 1200, view.h / 780), 0.6, 1.1)
   canvas.width = Math.round(view.w * view.dpr)
   canvas.height = Math.round(view.h * view.dpr)
+  fitTitleCard()
 }
 window.addEventListener('resize', resize)
+window.addEventListener('orientationchange', () => requestAnimationFrame(fitTitleCard))
+window.visualViewport?.addEventListener('resize', () => requestAnimationFrame(fitTitleCard))
 
 // ---------- render + loop ----------
 

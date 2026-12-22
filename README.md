@@ -26,8 +26,9 @@ TIT-TAR (CLASSIC, NEON, FIESTA, HEAVY METAL, LUCHA, MARIACHI). Pause with `P`,
 set the volume, reduce motion, captions and keys in the options, chase combos
 and bonuses, earn achievements, save a share score card, and put your initials
 on the local Top 10. On a phone you can add the game to the home
-screen, play offline after the first visit, hold the big FIRE button, and a
-hint asks you to turn the phone sideways while you play. The shared link shows
+screen, play offline after the first visit, hold the big FIRE button, and the
+start card fits the phone screen in both directions. A hint asks you to turn
+the phone sideways while you play. The shared link shows
 a preview card with the game art.
 
 ## Run it
@@ -467,7 +468,18 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v2.0.0.
+Latest release: v2.0.1.
+
+### What is new in v2.0.1
+
+This release also includes all the v2.0.0 and v1.6.0 features listed below.
+
+- **Phone title screen:** the start card now fits inside the phone screen. In
+  landscape it uses two columns (start card on the left, rules on the right).
+  Upright it is one compact card with the rules in two columns. No scrolling is
+  needed to reach START THE HUNT, the modes, outfits or tools. Small screens or
+  short browser windows scale the card to fit. The desktop title card is
+  unchanged. Service worker cache: `tittar-shell-v5`.
 
 ### What is new in v2.0.0
 

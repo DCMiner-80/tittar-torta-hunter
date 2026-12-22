@@ -1467,3 +1467,357 @@ kbd {
     top: 118px;
   }
 }
+
+/* ---------- Phone title screen: fit the whole start card in the phone frame ---------- */
+
+/* Landscape phone: two columns (start card on the left, rules on the right). */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  #overlay {
+    padding: 5px max(6px, env(safe-area-inset-left)) 5px max(6px, env(safe-area-inset-right));
+    align-items: center;
+  }
+
+  .card.title-card {
+    width: min(940px, 100%);
+    padding: 8px 14px 7px;
+    border-width: 2px;
+    border-radius: 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+    grid-template-areas:
+      'hero how'
+      'title how'
+      'lede how'
+      'modes how'
+      'outfit how'
+      'tools how'
+      'play credit'
+      'best aka'
+      'x gh';
+    column-gap: 14px;
+    row-gap: 3px;
+    align-items: center;
+  }
+
+  .title-card > .hero {
+    grid-area: hero;
+    gap: 5px;
+  }
+
+  .title-card > .pick.big,
+  .title-card > .hero .pick.big {
+    width: 58px;
+    height: 72px;
+    border-width: 3px;
+    border-radius: 13px;
+  }
+
+  .title-card .hero .pick.sm {
+    width: 37px;
+    height: 37px;
+    border-width: 3px;
+  }
+
+  .title-card > h1 {
+    grid-area: title;
+    margin: 2px 0 0;
+  }
+
+  .title-card h1 span {
+    font-size: 32px;
+    text-shadow: 0 3px 0 #a3361e, 0 0 18px rgba(255, 150, 40, 0.45);
+  }
+
+  .title-card h1 small {
+    font-size: 10.8px;
+    letter-spacing: 3px;
+    margin-top: 2px;
+    text-shadow: 0 2px 0 #5c1535;
+  }
+
+  .title-card > .lede {
+    grid-area: lede;
+    margin: 2px auto 0;
+    max-width: 440px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .title-card > .how {
+    grid-area: how;
+    align-self: center;
+    margin: 0;
+    max-width: none;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3px;
+    font-size: 9.8px;
+    line-height: 1.29;
+    text-align: left;
+  }
+
+  .title-card kbd {
+    min-width: 16px;
+    padding: 1px 4px;
+    margin: 0 1px;
+    font-size: 8.8px;
+    border-radius: 5px;
+    border-bottom-width: 2px;
+  }
+
+  .title-card > .modes {
+    grid-area: modes;
+    margin: 3px auto 0;
+    gap: 3px 4px;
+  }
+
+  .title-card > .modes.outfit-row {
+    grid-area: outfit;
+    margin: 3px auto 0;
+    gap: 2px 4px;
+  }
+
+  .title-card > .tools {
+    grid-area: tools;
+    margin: 3px auto 0;
+    gap: 3px 4px;
+  }
+
+  .title-card .mode-btn {
+    font-size: 9.6px;
+    padding: 4px 8px;
+    letter-spacing: 0.3px;
+  }
+
+  .title-card .mode-group {
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .title-card .modes-label {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+
+  .title-card .mode-btn.outfit .sw {
+    width: 8px;
+    height: 8px;
+    margin-right: 3px;
+  }
+
+  .title-card .tools .mode-btn {
+    padding: 4px 9px;
+    border-width: 2px;
+  }
+
+  .title-card > .btn {
+    grid-area: play;
+    margin-top: 5px;
+    padding: 9px 28px 8px;
+    font-size: 15px;
+  }
+
+  .title-card > .best {
+    grid-area: best;
+    margin: 3px 0 0;
+    font-size: 9.8px;
+    letter-spacing: 1px;
+  }
+
+  .title-card > .best b {
+    font-size: 11.5px;
+  }
+
+  .title-card > .credit {
+    grid-area: credit;
+    margin: 0;
+    padding-top: 3px;
+    font-size: 9.8px;
+    align-self: center;
+  }
+
+  .title-card > .aka {
+    grid-area: aka;
+    margin: 0;
+    font-size: 9.8px;
+    align-self: center;
+  }
+
+  .title-card > .gh {
+    grid-area: gh;
+    margin: 0;
+    font-size: 9.8px;
+    gap: 5px;
+    align-self: center;
+  }
+
+  .title-card .gh a.profile {
+    width: 20px;
+    height: 20px;
+  }
+
+  .title-card .gh a.profile svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+/* Upright phone: one compact card with the rules in two columns. */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 520px) {
+  #overlay {
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    align-items: center;
+  }
+
+  .card.title-card {
+    width: min(460px, 100%);
+    padding: 10px 12px 9px;
+    border-width: 2px;
+    border-radius: 18px;
+  }
+
+  .title-card > .hero {
+    gap: 5px;
+  }
+
+  .title-card .hero .pick.big {
+    width: 64px;
+    height: 82px;
+    border-width: 3px;
+    border-radius: 14px;
+  }
+
+  .title-card .hero .pick.sm {
+    width: 38px;
+    height: 38px;
+    border-width: 3px;
+  }
+
+  .title-card > h1 {
+    margin: 3px 0 0;
+  }
+
+  .title-card h1 span {
+    font-size: 33px;
+    text-shadow: 0 3px 0 #a3361e, 0 0 18px rgba(255, 150, 40, 0.45);
+  }
+
+  .title-card h1 small {
+    font-size: 11.5px;
+    letter-spacing: 3px;
+    margin-top: 2px;
+    text-shadow: 0 2px 0 #5c1535;
+  }
+
+  .title-card > .lede {
+    margin: 3px auto 0;
+    max-width: 400px;
+    font-size: 11.2px;
+    line-height: 1.32;
+  }
+
+  .title-card > .how {
+    margin: 5px auto 0;
+    max-width: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 8px;
+    font-size: 9.6px;
+    line-height: 1.27;
+    text-align: left;
+  }
+
+  .title-card kbd {
+    min-width: 16px;
+    padding: 1px 4px;
+    margin: 0 1px;
+    font-size: 8.8px;
+    border-radius: 5px;
+    border-bottom-width: 2px;
+  }
+
+  .title-card > .modes {
+    margin: 4px auto 0;
+    gap: 3px 4px;
+  }
+
+  .title-card > .modes.outfit-row {
+    margin: 3px auto 0;
+    gap: 2px 4px;
+  }
+
+  .title-card > .tools {
+    margin: 4px auto 0;
+    gap: 3px 4px;
+  }
+
+  .title-card .mode-btn {
+    font-size: 9.3px;
+    padding: 3px 7px;
+    letter-spacing: 0.3px;
+  }
+
+  .title-card .mode-group {
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .title-card .modes-label {
+    font-size: 8.8px;
+    letter-spacing: 1px;
+  }
+
+  .title-card .mode-btn.outfit .sw {
+    width: 8px;
+    height: 8px;
+    margin-right: 3px;
+  }
+
+  .title-card .tools .mode-btn {
+    padding: 3px 8px;
+    border-width: 2px;
+  }
+
+  .title-card > .btn {
+    margin-top: 6px;
+    padding: 8px 26px 7px;
+    font-size: 15px;
+  }
+
+  .title-card > .best {
+    margin: 4px 0 0;
+    font-size: 9.4px;
+    letter-spacing: 1px;
+  }
+
+  .title-card > .best b {
+    font-size: 11px;
+  }
+
+  .title-card > .credit {
+    margin: 5px auto 0;
+    padding-top: 4px;
+    font-size: 9.8px;
+  }
+
+  .title-card > .aka {
+    margin: 1px 0 0;
+    font-size: 9.8px;
+  }
+
+  .title-card > .gh {
+    margin: 3px 0 0;
+    font-size: 9.8px;
+    gap: 5px;
+  }
+
+  .title-card .gh a.profile {
+    width: 20px;
+    height: 20px;
+  }
+
+  .title-card .gh a.profile svg {
+    width: 12px;
+    height: 12px;
+  }
+}

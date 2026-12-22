@@ -1,11 +1,17 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v2.0.0 released (December 22, 2026)
+Last update: v2.0.1 released (December 22, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.0
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.1
+
+**v2.0.1 release notes:**
+- **Phone title screen:** the start card fits the phone frame in landscape (two columns: start card left, rules right) and upright (one compact card, rules in two columns). No scrolling to reach START THE HUNT, modes, outfits or tools. Short screens (browser bars, smaller phones) scale the card to fit via `fitTitleCard` (`zoom`, max 3 steps, turns itself off if zoom is unsupported). Desktop title card unchanged.
+- `public/sw.js` cache bumped to `tittar-shell-v5`.
+- Checks: `bun run typecheck` and `bun run build` pass. Playwright touch test on the title fit: 26/26 pass (landscape 956x440, 932x430, 956x390, 844x390, 667x375; upright 440x956, 390x844, 440x760, 390x700; rotate both ways; desktop 1024x768, 1400x900, 1440x900, 1920x1080 unchanged).
+- Release zip: `.tools/tittar-v2.0.1.zip` (built from `dist/client`).
 
 **v2.0.0 release notes:**
 - **Phone controls fix:** dragging on the screen only moves TIT-TAR. On a phone he shoots only while the 🌮 FIRE button is held. Mouse and keyboard shooting are unchanged.
@@ -94,6 +100,13 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
   - `public/sw.js` cache bumped `tittar-shell-v3` → `tittar-shell-v4` so phones pick up the new build.
 - **Checks:** `bun run typecheck` and `bun run build` pass. Playwright Chromium (touch-enabled 844x390 context): 17/17 checks pass, including at most 3 decodes at once (2 samples + 1 voice), all 115 clips decoding, drag-only movement with zero tacos, FIRE shoots and stops on release, mouse still shoots, context rebuild after hidden, Audio element fallback when decode always fails, no page errors.
 
+## v2.0.1 changes (released)
+
+- **Phone title screen fits the phone frame:** the title card was 624 px tall at 956x440 landscape and 1273 px tall at 440x956 upright, so it always scrolled. Added phone-only CSS at the end of `src/game.css`: landscape (`pointer: coarse`, orientation landscape, max-height 500px) uses a two-column grid (start card left, rules right, credits under the rules); upright (`pointer: coarse`, orientation portrait, max-width 520px) uses one compact card with the rules in two columns. Safe-area padding for notches. Desktop media queries and the desktop compact card are untouched.
+- **Fit check:** `fitTitleCard()` in `src/main.ts` runs after `renderTitle()`, on the card's `animationend`, on `resize`, `orientationchange` and `visualViewport` resize. Only on near phones (`pointer: coarse` and width <= 520 or height <= 500); scales the card with CSS `zoom` only when it still does not fit (max 3 steps, min 0.5, restores and stops if the browser ignores `zoom`).
+- **Checks:** `bun run typecheck` and `bun run build` pass. Playwright touch test (`/tmp/pw/test-title-fit.mjs`): 26/26 pass. At 956x440: card 940x~399, overlay scroll 0x0, all buttons on screen; tapping HARD selects it; tapping START THE HUNT starts the hunt. Also fits 932x430, 956x390, 844x390, 667x375, 440x956, 390x844, 440x760, 390x700. Rotation landscape -> portrait -> landscape refits each time. Desktop 1024x768, 1400x900 and 1440x900 stay 920 wide, 622 tall, no zoom; 1920x1080 keeps the full 660-wide card.
+- Screenshots checked: landscape 956x440, portrait 440x956, landscape 956x390, 667x375 (emoji show as boxes only because the test computer has no emoji font).
+
 ## Release history
 
 | Version | Date | What changed |
@@ -110,6 +123,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v1.5.1 | Dec 22, 2026 | Shorter title screen descriptions (12 short rule lines and shorter intro); card style unchanged; compact card fits 1024x768 to 1440x900 without scrolling |
 | v1.6.0 | Dec 22, 2026 | 4 recorded TIT-TAR clips; Field Guide; Tutorial; LUCHA and MARIACHI outfits; Churros, Salsa and Agua fresca snacks; 2 piñatas per map; TORTA LOCA and TORTA TWINS; Time Attack; Nightmare endless rounds; El Mercado map; 11 achievements; share score card PNG; captions and key rebinding; title screen size unchanged |
 | v2.0.0 | Dec 22, 2026 | Phone drag no longer shoots (FIRE button only); iPhone voice fixes (one-at-a-time clip decoding, Audio element fallback, audio rebuild after lock or app switch, 4 TIT-TAR clips re-encoded to 44.1 kHz 64 kbps MP3); service worker cache v4; meta descriptions updated |
+| v2.0.1 | Dec 22, 2026 | Phone title screen fits the phone frame in landscape (two columns) and upright (one compact card); short screens scale the card to fit; desktop title card unchanged; service worker cache v5 |
 
 How to make a new release:
 1. Bump the version in `package.json`.
