@@ -131,12 +131,11 @@ friend:stay` again while it is up just shows the current link.
 - Mute: `M`.
 - Full screen: the hunt starts in full screen. Press `F` or the ⛶ button to
   switch it on or off. `Esc` leaves full screen.
-- Phone: turn the phone sideways for the full view. Drag anywhere to move;
-  TIT-TAR aims and shoots automatically at the nearest snack, or at a Torta
-  once he carries both snacks. Hold the big 🌮 FIRE button to shoot at the
-  nearest target too. The mute, pause and full screen buttons are bigger on
-  touch screens. A banner reminds you to turn the phone sideways while you
-  play in portrait.
+- Phone: turn the phone sideways for the full view. Drag anywhere to move.
+  Dragging never shoots. Hold the big 🌮 FIRE button to shoot automatically at
+  the nearest snack, or at a Torta once he carries both snacks. The mute, pause
+  and full screen buttons are bigger on touch screens. A banner reminds you to
+  turn the phone sideways while you play in portrait.
 
 It runs in any modern browser on Windows or Mac (Chrome, Edge, Firefox,
 Safari). No install is needed.
@@ -365,7 +364,8 @@ Safari). No install is needed.
   after the first visit it opens without the internet. The title screen asks
   phone players to turn the phone sideways (`#rotate-hint`). On touch screens
   the mute, pause and full screen buttons grow to 52 pixels and a big 96-pixel
-  🌮 FIRE button appears at the bottom right for shooting without dragging.
+  🌮 FIRE button appears at the bottom right; hold it to shoot at the nearest
+  snack or Torta. Dragging to move never shoots.
 - **Title screen music:** while the title card is up, a looping NES-style
   chiptune tune plays (`chipTick`, `updateChip`, `CHIP_BPM = 168`, eight bars).
   It has the Mega Man 2 sound: a 25% pulse-wave lead melody, a 12.5% pulse
@@ -399,8 +399,10 @@ Safari). No install is needed.
   play even while the other chatter is paused. Google's voices did not load in
   Chrome for these four, so they were made with the Microsoft Edge neural voice
   `en-GB-OliverNeural` through `edge-tts`, pitched down (pitch -25 to -34 Hz) to
-  sound like TIT-TAR. If a clip is missing, the browser voice fallback still
-  works. To record them again on Chrome when Google voices load, run
+  sound like TIT-TAR. They were re-encoded to 44.1 kHz mono 64 kbps MP3, the same
+  format as the other 111 clips, so iPhone Safari decodes all 115 clips alike.
+  If a clip is missing, the browser voice fallback still works. To record them
+  again on Chrome when Google voices load, run
   `python scripts/record-voices.py --only tit-low,tit-catch,tit-stroke,tit-win`
   and rebuild.
 - If a voice file is missing, the game falls back to the browser's built-in
@@ -409,6 +411,12 @@ Safari). No install is needed.
   a deep male voice (`pickVoice`, `deepUtterance`). Other browsers and
   computers have different built-in voices, so that fallback can sound
   different; the recorded files do not.
+- **Phone voice fixes:** iPhone Safari can fail or crash when many clips
+  decode at once, so the game decodes voice clips one at a time and moves the
+  line it needs next to the front of the queue. If Web Audio cannot decode a
+  clip, the game plays the mp3 in an Audio element instead. If the phone locks
+  or you switch apps, the game starts a fresh audio context on the next tap,
+  and a safety timer frees a voice line if its end event is lost.
 - `scripts/record-voices.py` re-records the voice files on Windows with Google
   Chrome (needs Python 3 with `numpy`, `pyaudiowpatch` and `lameenc`). Run it
   when a voice line, pitch or rate changes, then commit the new files in
@@ -456,7 +464,19 @@ Sound credits (both CC0 / public domain, from Freesound):
 Releases are on the GitHub Releases page with a downloadable zip of the built
 game (`dist/client`) attached: https://github.com/DCMiner-80/tittar-torta-hunter/releases
 
-Latest release: v1.6.0.
+Latest release: v2.0.0.
+
+### What is new in v2.0.0
+
+This release also includes all the v1.6.0 features listed below.
+
+- **Phone FIRE button:** dragging on the screen only moves TIT-TAR. He shoots
+  on a phone only while the 🌮 FIRE button is held.
+- **iPhone voices:** voice clips decode one at a time (iPhone Safari can fail or
+  crash when 115 clips decode at once). If a clip cannot decode, it plays in an
+  Audio element. The audio system restarts after the phone locks or another app
+  takes over. The 4 TIT-TAR clips are re-encoded to the same MP3 format as the
+  other 111 clips. Service worker cache: `tittar-shell-v4`.
 
 ### What is new in v1.6.0
 

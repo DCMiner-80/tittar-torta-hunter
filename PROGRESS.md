@@ -1,13 +1,20 @@
 # TIT-TAR THE TORTA HUNTER — Progress
 
-Last update: v1.6.0 released (December 22, 2026)
+Last update: v2.0.0 released (December 22, 2026)
 
 ## Current state
 
 The game is finished and playable in a browser in full screen on Windows and Mac.
-Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v1.6.0
+Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v2.0.0
 
-**v1.6.0 release notes:**
+**v2.0.0 release notes:**
+- **Phone controls fix:** dragging on the screen only moves TIT-TAR. On a phone he shoots only while the 🌮 FIRE button is held. Mouse and keyboard shooting are unchanged.
+- **iPhone voice fixes:** all 115 clips decode one at a time (needed line first); the 4 TIT-TAR clips are re-encoded to 44.1 kHz mono 64 kbps MP3 (same as the other 111); a failed decode falls back to an Audio element; the audio context restarts after lock or app switch; a safety timer frees the voice queue; early lines no longer drop to the browser voice.
+- `public/sw.js` cache bumped to `tittar-shell-v4`; meta descriptions updated to nine Tortas.
+- Checks: `bun run typecheck` and `bun run build` pass. Playwright Chromium touch test: 17/17 pass, no page errors.
+- Release zip: `.tools/tittar-v2.0.0.zip` (built from `dist/client`).
+
+**v1.6.0 release notes (included in v2.0.0):**
 - 13 new features (see "v1.6.0 features" below). `bun run typecheck` and `bun run build` pass. Headless feature checks: 54/54 pass, no page exceptions (two clean runs).
 - Title screen size and style unchanged: compact card is 626 px tall (v1.5.1 was 638 px) and fits 1024x768, 1280x720, 1366x768, 1400x900 and 1440x900 without scrolling.
 - `public/sw.js` cache bumped to `tittar-shell-v3`. Four new TIT-TAR clips added in `public/audio/voice/` (115 clips total).
@@ -35,14 +42,14 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 - **Daily Hunt medals and history** — gold ≤ 1:20, silver ≤ 1:55, bronze ≤ 2:40 (`DAILY_MEDALS`, `medalFor`). Best daily results are stored in `tittar-daily`, shown on the win card, on the Daily Hunt title button (today's medal emoji) and in the TOP 10 card history.
 - **Second stage and Torta Rush** — FESTIVAL or BACKSTAGE stage (`tittar-stage`): backstage has a dark stage floor, BACKSTAGE BASH / CREW ONLY plaza, 9 STAGE barricade walls (`kind: 'wall'`), fewer towers/cars/trees. TORTA RUSH (`tittar-rush`): all Tortas start discovered with short attack timers, hunt timer halved (at least 5 s), Tortas 15% faster.
 - **Unlockables** — TIT-TAR outfits: CLASSIC (free), NEON (2500 best score), FIESTA (5000 best score), HEAVY METAL (win on Hard), LUCHA (win a gold Daily Hunt medal) and MARIACHI (win on Backstage). A Hard win also unlocks NIGHTMARE mode (hunt 8 s, stroke 6 s, King 14 s / 160 px, 18 bacon, 1.25x Torta speed, barn 20 s). Saved keys `tittar-hardwin`, `tittar-outfit`, `tittar-backwin`; win card shows UNLOCKED messages.
-- **Phone play** — 96 px 🌮 FIRE button at bottom right on touch screens (hold to shoot at nearest target), 52 px mute/pause/full buttons on coarse pointers, plus the earlier rotate hint.
+- **Phone play** — 96 px 🌮 FIRE button at bottom right on touch screens (hold it to shoot at the nearest snack or Torta), 52 px mute/pause/full buttons on coarse pointers, plus the earlier rotate hint. Dragging the canvas only moves TIT-TAR; it never shoots.
 - **Phone install and offline** — `public/manifest.webmanifest`, icons 180/192/512, service worker `public/sw.js` (offline play after first visit), and a "TURN YOUR PHONE SIDEWAYS" hint in portrait play. Touch screens also get bigger mute/pause/full buttons and a big 🌮 FIRE button.
 - **Link preview** — open graph and Twitter card tags plus `public/images/og-tittar.jpg` (1200x630) for shared links.
 - **THE CL@W OF DE@TH B@RN** — a death metal barn in each of the 4 quadrants of the map. Touch a barn and TIT-TAR says "AHHHH, my safe space! I am the Great TIT-TAR Torta Hunter!", spins about 3.6 seconds, and the snack timer jumps to 30 seconds. During the safe space only TIT-TAR's sounds are heard: the metal band, the Torta voices, pig oinks/burps and the other sounds are blocked.
 - **Background** — metal festival with 12 speaker towers, 6 / 10 / 14 moving bacon slices (Relaxed / Normal / Hard), and a synth metal band (blast beat, cymbals, guitar) at `METAL_GAIN = 0.14`. The band ducks to `METAL_DUCK = 0.34` while anyone speaks and goes silent during the barn solo. Torta voices fade with distance from TIT-TAR; TIT-TAR's own lines stay at full volume.
 - **Title screen** — rules and goals only, plus the title card: "Created By Developer: Doug Cimini", "a.k.a. ~Z3r0~Divisi0n~3rr0r~", repo link and GitHub icon.
 - **Title music** — original Mega Man 2 style chiptune loop (`CHIP_GAIN = 0.0315`), kept at the old hunt music loudness. Starts on the first click or key on the title screen; pressing START directly skips it.
-- **Voices** — 115 recorded mp3 clips in `public/audio/voice/`. 111 clips were recorded from real Google Chrome on Windows 11; the 4 key-moment TIT-TAR clips (`tit-low.mp3`, `tit-catch.mp3`, `tit-stroke.mp3`, `tit-win.mp3`) were made with Microsoft Edge TTS `en-GB-OliverNeural` through `edge-tts`, pitched down, because Chrome's Google voices did not load. Speech is sequential: nobody cuts another character off. Falls back to browser speech only if a clip is missing. Re-record with `scripts/record-voices.py` (Windows); `--only id1,id2` records just the listed clips.
+- **Voices** — 115 recorded mp3 clips in `public/audio/voice/`. 111 clips were recorded from real Google Chrome on Windows 11; the 4 key-moment TIT-TAR clips (`tit-low.mp3`, `tit-catch.mp3`, `tit-stroke.mp3`, `tit-win.mp3`) were made with Microsoft Edge TTS `en-GB-OliverNeural` through `edge-tts`, pitched down, because Chrome's Google voices did not load. All 115 clips are MPEG-1 Layer III, 44.1 kHz, mono, 64 kbps (the 4 Edge clips were re-encoded to match). Clips decode one at a time through a queue (`decodeVoiceClip`, `pumpVoiceDecode`); the line about to play goes to the front. If Web Audio cannot decode a clip, `playVoiceElement` plays the mp3 with an Audio element. Speech is sequential: nobody cuts another character off. Falls back to browser speech only if a clip is missing. Re-record with `scripts/record-voices.py` (Windows); `--only id1,id2` records just the listed clips.
 - **Sound** — all other sounds are synthesized with Web Audio. Pig oinks and burps use `public/audio/pig-oink.mp3` and `burp.mp3`.
 - **HUD** — ECG line, timer, score, best score saved in `tittar-best`. `M` mutes everything.
 - **Controls** — keyboard and phone touch controls.
@@ -75,6 +82,18 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 12. **Share score card** — `drawScoreCard()` (1200x630) and `saveScoreCard()`; SAVE SCORE CARD button downloads `tittar-score-<score>.png`.
 13. **Options: captions + key rebinding** — `#captions` bar, captions checkbox in `tittar-opts`; Shoot / Pause / Mute / Full screen rebinding (`settings.keys`, defaults Space / P / M / F), title rules show the new keys; typed initials are ignored by the game keys.
 
+## v2.0.0 fixes (released)
+
+- **Phone drag no longer shoots:** `wantFire` in `src/main.ts` no longer includes `(touch.id >= 0 && autoTarget !== null)`. Dragging on the canvas only moves TIT-TAR. The FIRE button (`fireHeld`) still aims at the nearest snack/Torta and shoots. Added `-webkit-user-select`, `-webkit-touch-callout` and tap-highlight rules for `#fire`, plus `contextmenu` prevention.
+- **iPhone voice fixes:** "some voices do not work properly" on iPhone 15 Pro Max. Causes: 115 parallel `decodeAudioData` calls on the first tap, MPEG-2 24 kHz 48 kbps clips for the 4 TIT-TAR lines, no fallback when a decode failed, and an `AudioContext` left suspended/interrupted/silent after lock or app switch. Fixes:
+  - Voice clips decode one at a time with a single queue, the needed line jumps to the front, and the 2 pig/burp samples do not decode twice (`samplePending`).
+  - Re-encoded `tit-low.mp3`, `tit-catch.mp3`, `tit-stroke.mp3`, `tit-win.mp3` with ffmpeg/libmp3lame to MPEG-1 Layer III, 44.1 kHz mono 64 kbps (same as the other 111 clips).
+  - If decode fails (or returns nothing within 4 s), `playVoiceElement` plays `/audio/voice/<id>.mp3` with an `Audio` element; a safety timer frees the voice queue if `onended` is lost.
+  - `ensureAudio` resumes any non-running state (including iOS `interrupted`); after the page is hidden, the next tap rebuilds the `AudioContext` (`resetAudioContext`), keeping decoded voice buffers. `visibilitychange` clears held input.
+  - `queueVoiceClip` checks the known clip list (`VOICE_CLIP_SET`) instead of waiting for the raw file, so early lines do not drop to the browser voice.
+  - `public/sw.js` cache bumped `tittar-shell-v3` → `tittar-shell-v4` so phones pick up the new build.
+- **Checks:** `bun run typecheck` and `bun run build` pass. Playwright Chromium (touch-enabled 844x390 context): 17/17 checks pass, including at most 3 decodes at once (2 samples + 1 voice), all 115 clips decoding, drag-only movement with zero tacos, FIRE shoots and stops on release, mouse still shoots, context rebuild after hidden, Audio element fallback when decode always fails, no page errors.
+
 ## Release history
 
 | Version | Date | What changed |
@@ -90,6 +109,7 @@ Latest release: https://github.com/DCMiner-80/tittar-torta-hunter/releases/tag/v
 | v1.5.0 | Dec 22, 2026 | Pause (`P`/`Esc`/⏸) with music/voice/sfx volume sliders and reduce motion; snack power-ups (triple taco, speed, radar ping) and catch shield; combo multiplier, King/Pounder/no-stroke bonuses; Top 10 score table with initials; Daily Hunt medals and history; NIGHTMARE mode and TORTA RUSH; BACKSTAGE map with STAGE walls; TIT-TAR outfits; big phone FIRE button and bigger touch buttons |
 | v1.5.1 | Dec 22, 2026 | Shorter title screen descriptions (12 short rule lines and shorter intro); card style unchanged; compact card fits 1024x768 to 1440x900 without scrolling |
 | v1.6.0 | Dec 22, 2026 | 4 recorded TIT-TAR clips; Field Guide; Tutorial; LUCHA and MARIACHI outfits; Churros, Salsa and Agua fresca snacks; 2 piñatas per map; TORTA LOCA and TORTA TWINS; Time Attack; Nightmare endless rounds; El Mercado map; 11 achievements; share score card PNG; captions and key rebinding; title screen size unchanged |
+| v2.0.0 | Dec 22, 2026 | Phone drag no longer shoots (FIRE button only); iPhone voice fixes (one-at-a-time clip decoding, Audio element fallback, audio rebuild after lock or app switch, 4 TIT-TAR clips re-encoded to 44.1 kHz 64 kbps MP3); service worker cache v4; meta descriptions updated |
 
 How to make a new release:
 1. Bump the version in `package.json`.

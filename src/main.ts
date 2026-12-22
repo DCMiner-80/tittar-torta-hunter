@@ -747,7 +747,15 @@ function setBarnSolo(on: boolean) {
   setMusicTarget(on ? 0 : voiceTalking() ? METAL_DUCK : 1)
 }
 
+let audioHidden = false
+
 function ensureAudio() {
+  // iPhone Safari can keep an old AudioContext silent after the page was hidden
+  // (lock screen, app switch). Build a fresh one on the next tap.
+  if (ac && audioHidden) {
+    audioHidden = false
+    resetAudioContext()
+  }
   if (!ac) {
     try {
       ac = new AudioContext()
@@ -755,15 +763,48 @@ function ensureAudio() {
       ac = null
     }
   }
-  if (ac && ac.state === 'suspended' && !paused) void ac.resume()
+  if (ac) {
+    // iPhone Safari also uses 'interrupted' (not only 'suspended') after a call or lock.
+    const state = ac.state as string
+    if (state !== 'running' && state !== 'closed' && !paused) {
+      try {
+        const p = ac.resume()
+        if (p && typeof p.catch === 'function') p.catch(() => undefined)
+      } catch {
+        // audio resume is optional
+      }
+    }
+  }
   ensureBuses()
   decodeSamples()
-  decodeVoiceClips()
+  prefetchVoiceClips()
+}
+
+// Throw away an audio context that iPhone Safari left silent, keeping the
+// decoded voice clips (AudioBuffers work in any context).
+function resetAudioContext() {
+  const old = ac
+  ac = null
+  cancelSpeech()
+  metalBus = null
+  worldBus = null
+  musicGain = null
+  sfxGain = null
+  voiceTitGain = null
+  voiceWorldGain = null
+  outBus = null
+  musicTarget = -1
+  try {
+    void old?.close()
+  } catch {
+    // already closed
+  }
 }
 
 // Real recordings for the Tortas' pig oinks and burps (CC0, see README).
 const samples: { oink: AudioBuffer | null; burp: AudioBuffer | null } = { oink: null, burp: null }
 const rawSamples: { oink: ArrayBuffer | null; burp: ArrayBuffer | null } = { oink: null, burp: null }
+const samplePending: { oink: boolean; burp: boolean } = { oink: false, burp: false }
 
 async function preloadSamples() {
   const grab = async (url: string) => {
@@ -782,15 +823,19 @@ async function preloadSamples() {
 function decodeSamples() {
   if (!ac) return
   const dec = (data: ArrayBuffer | null, key: 'oink' | 'burp') => {
-    if (!data || samples[key]) return
+    if (!data || samples[key] || samplePending[key]) return
+    samplePending[key] = true
     try {
       const copy = data.slice(0)
       ac!.decodeAudioData(copy, (buf) => {
         samples[key] = buf
+        samplePending[key] = false
       }, () => {
+        samplePending[key] = false
         // keep the synth fallback
       })
     } catch {
+      samplePending[key] = false
       // keep the synth fallback
     }
   }
@@ -815,6 +860,11 @@ const VOICE_CLIP_IDS: string[] = (() => {
 })()
 const voiceClips: Record<string, AudioBuffer> = {}
 const rawVoiceClips: Record<string, ArrayBuffer> = {}
+const VOICE_CLIP_SET = new Set(VOICE_CLIP_IDS)
+const voiceDecodeQueue: string[] = []
+const voiceDecodeWaiters = new Map<string, { promise: Promise<AudioBuffer | null>; resolve: (buf: AudioBuffer | null) => void }>()
+let voiceDecoding = false
+let voicePrefetchStarted = false
 
 async function preloadVoiceClips() {
   await Promise.all(
@@ -827,48 +877,99 @@ async function preloadVoiceClips() {
       }
     }),
   )
-  decodeVoiceClips()
+  prefetchVoiceClips()
 }
 
-function decodeVoiceClips() {
-  if (!ac) return
-  for (const id of VOICE_CLIP_IDS) {
-    const raw = rawVoiceClips[id]
-    if (!raw || voiceClips[id]) continue
+// Decode one clip. iPhone Safari fails or crashes when many clips decode at
+// once, so every clip goes through one queue, one file at a time.
+async function decodeClipBuffer(id: string): Promise<AudioBuffer | null> {
+  if (voiceClips[id]) return voiceClips[id]
+  if (!ac) return null
+  let raw = rawVoiceClips[id]
+  if (!raw) {
     try {
-      ac.decodeAudioData(
-        raw.slice(0),
-        (buf) => {
-          voiceClips[id] = buf
-        },
-        () => {
-          // keep the speech built into the browser as the fallback
-        },
-      )
+      const res = await fetch(`/audio/voice/${id}.mp3`)
+      if (!res.ok) return null
+      raw = await res.arrayBuffer()
+      rawVoiceClips[id] = raw
     } catch {
-      // keep the speech built into the browser as the fallback
+      return null
     }
   }
-}
-
-function decodeVoiceClip(id: string): Promise<AudioBuffer | null> {
-  if (voiceClips[id]) return Promise.resolve(voiceClips[id])
-  const raw = rawVoiceClips[id]
-  if (!raw || !ac) return Promise.resolve(null)
+  const data = raw
+  const ctx = ac
   return new Promise((resolve) => {
+    let settled = false
+    const finish = (buf: AudioBuffer | null) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      if (buf) voiceClips[id] = buf
+      resolve(buf)
+    }
+    // Some iPhone versions never call back after an audio interruption.
+    const timer = window.setTimeout(() => finish(null), 4000)
     try {
-      ac!.decodeAudioData(
-        raw.slice(0),
-        (buf) => {
-          voiceClips[id] = buf
-          resolve(buf)
-        },
-        () => resolve(null),
-      )
+      ctx.decodeAudioData(data.slice(0), (buf) => finish(buf), () => finish(null))
     } catch {
-      resolve(null)
+      finish(null)
     }
   })
+}
+
+async function pumpVoiceDecode() {
+  if (voiceDecoding) return
+  voiceDecoding = true
+  while (voiceDecodeQueue.length) {
+    const id = voiceDecodeQueue.shift()!
+    const entry = voiceDecodeWaiters.get(id)
+    if (!entry) continue
+    let buf: AudioBuffer | null = null
+    try {
+      buf = await decodeClipBuffer(id)
+    } catch {
+      buf = null
+    }
+    if (voiceDecodeWaiters.get(id) === entry) voiceDecodeWaiters.delete(id)
+    entry.resolve(buf)
+    // Let the phone breathe between decodes.
+    await new Promise((r) => window.setTimeout(r, 15))
+  }
+  voiceDecoding = false
+}
+
+// Decode a clip. `urgent` clips (the line that is about to play) go to the front.
+function decodeVoiceClip(id: string, urgent = false): Promise<AudioBuffer | null> {
+  if (voiceClips[id]) return Promise.resolve(voiceClips[id])
+  if (!ac) return Promise.resolve(null)
+  let entry = voiceDecodeWaiters.get(id)
+  if (!entry) {
+    let resolve!: (buf: AudioBuffer | null) => void
+    const promise = new Promise<AudioBuffer | null>((res) => {
+      resolve = res
+    })
+    entry = { promise, resolve }
+    voiceDecodeWaiters.set(id, entry)
+    voiceDecodeQueue.push(id)
+  }
+  if (urgent) {
+    const at = voiceDecodeQueue.indexOf(id)
+    if (at > 0) {
+      voiceDecodeQueue.splice(at, 1)
+      voiceDecodeQueue.unshift(id)
+    }
+  }
+  void pumpVoiceDecode()
+  return entry.promise
+}
+
+// Decode all voice clips in the background, one at a time.
+function prefetchVoiceClips() {
+  if (!ac || voicePrefetchStarted) return
+  voicePrefetchStarted = true
+  for (const id of VOICE_CLIP_IDS) {
+    if (!voiceClips[id]) void decodeVoiceClip(id)
+  }
 }
 
 // Play a slice of a recorded sample.
@@ -2168,6 +2269,8 @@ let voiceSrc: AudioBufferSourceNode | null = null
 let voiceGainNode: GainNode | null = null
 let voiceClipId = ''
 const voiceWaiters: string[] = []
+let voiceAudioEl: HTMLAudioElement | null = null
+let voiceElementPlays = 0
 
 // The Torta who owns a voice clip id: torta1-taunt-3 -> torta1, king-starving -> king...
 function voiceSource(id: string): Torta | undefined {
@@ -2192,7 +2295,7 @@ function updateVoiceFade() {
 function queueVoiceClip(id: string, maxQueued: number): boolean {
   if (muted || !ac) return false
   if (barnSolo && !id.startsWith('tit-')) return true // safe space: other voices are blocked
-  if (!rawVoiceClips[id] && !voiceClips[id]) return false // no file: use the browser voice
+  if (!VOICE_CLIP_SET.has(id)) return false // no file: use the browser voice
   if (voiceBusy) {
     if (voiceQueued >= maxQueued) return true // queue full: skip this line
     voiceQueued++
@@ -2204,27 +2307,96 @@ function queueVoiceClip(id: string, maxQueued: number): boolean {
   return true
 }
 
+function stopVoiceElement() {
+  const el = voiceAudioEl
+  voiceAudioEl = null
+  if (!el) return
+  el.onended = null
+  el.onerror = null
+  try {
+    el.pause()
+  } catch {
+    // already stopped
+  }
+}
+
+// Fallback for phones where Web Audio cannot decode a clip: play the mp3 with
+// an Audio element instead (Safari plays mp3 files this way very well).
+function playVoiceElement(id: string, nonce: number): boolean {
+  try {
+    stopVoiceElement()
+    voiceElementPlays++
+    const el = new Audio(`/audio/voice/${id}.mp3`)
+    el.preload = 'auto'
+    const owner = voiceSource(id)
+    try {
+      el.volume = clamp((owner ? voiceDistanceGain(owner) : 1) * settings.voice, 0, 1)
+    } catch {
+      // volume is read-only on some phones
+    }
+    voiceAudioEl = el
+    let done = false
+    let timer = 0
+    const finish = () => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      if (voiceAudioEl === el) voiceAudioEl = null
+      finishVoiceClip(nonce)
+    }
+    timer = window.setTimeout(finish, 15000)
+    el.onended = finish
+    el.onerror = finish
+    const p = el.play()
+    if (p && typeof p.catch === 'function') p.catch(finish)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function playVoiceClip(id: string, nonce: number) {
-  const buf = await decodeVoiceClip(id)
+  const buf = await decodeVoiceClip(id, true)
   if (nonce !== voiceNonce) return
-  if (!buf || !ac || muted) {
+  if (muted) {
     finishVoiceClip(nonce)
     return
   }
-  const src = ac.createBufferSource()
+  const ctx = ac
+  if (!buf || !ctx) {
+    // Could not decode or start the Web Audio clip: try the mp3 in an Audio element.
+    if (!playVoiceElement(id, nonce)) finishVoiceClip(nonce)
+    return
+  }
+  const src = ctx.createBufferSource()
   src.buffer = buf
-  const gain = ac.createGain()
+  const gain = ctx.createGain()
   const owner = voiceSource(id)
   gain.gain.value = owner ? voiceDistanceGain(owner) : 1 // TIT-TAR stays at full volume
   src.connect(gain)
   // TIT-TAR's lines stay on the speakers; other voices go through the world
   // bus so a safe-space solo can silence them at once.
-  gain.connect(id.startsWith('tit-') ? voiceTitGain ?? ac.destination : voiceWorldGain ?? worldBus ?? ac.destination)
+  gain.connect(id.startsWith('tit-') ? voiceTitGain ?? ctx.destination : voiceWorldGain ?? worldBus ?? ctx.destination)
   voiceSrc = src
   voiceGainNode = gain
   voiceClipId = id
-  src.onended = () => finishVoiceClip(nonce)
-  src.start()
+  let done = false
+  let timer = 0
+  const finish = () => {
+    if (done) return
+    done = true
+    window.clearTimeout(timer)
+    src.onended = null
+    finishVoiceClip(nonce)
+  }
+  src.onended = finish
+  // Safety net: on iPhone, onended can be lost after a lock or an audio interruption.
+  timer = window.setTimeout(finish, Math.max(800, buf.duration * 1000 + 900))
+  try {
+    src.start()
+  } catch {
+    finish()
+  }
 }
 
 function finishVoiceClip(nonce: number) {
@@ -2258,6 +2430,7 @@ function cancelVoice() {
       // already stopped
     }
   }
+  stopVoiceElement()
 }
 
 // Text-to-speech queue (fallback when a recorded voice file is missing).
@@ -2554,7 +2727,9 @@ function update(dt: number) {
   // (or at the safety cap), then the other sounds come back.
   if (barnSolo && barnJoyT <= 0 && (barnSoloHold <= 0 || (!voiceBusy && speechQueue <= 0))) setBarnSolo(false)
   player.cool -= dt
-  const wantFire = episodeT <= 0 && chanclaSlowT <= 1.0 && tutorialDoneT <= 0 && (mouse.down || keys.has(settings.keys.shoot) || (touch.id >= 0 && autoTarget !== null) || fireHeld)
+  // Touch drag on the canvas only moves TIT-TAR. On a phone he shoots only while
+  // the FIRE button is held (fireHeld), never by dragging.
+  const wantFire = episodeT <= 0 && chanclaSlowT <= 1.0 && tutorialDoneT <= 0 && (mouse.down || keys.has(settings.keys.shoot) || fireHeld)
   if (wantFire && player.cool <= 0) shoot()
 
   // --- tacos ---
@@ -5346,6 +5521,7 @@ const releaseFire = () => {
 fireBtn.addEventListener('pointerup', releaseFire)
 fireBtn.addEventListener('pointercancel', releaseFire)
 fireBtn.addEventListener('lostpointercapture', releaseFire)
+fireBtn.addEventListener('contextmenu', (e) => e.preventDefault())
 
 // Tutorial hint bar: the SKIP button ends the practice run.
 tutorialEl.addEventListener('click', (e) => {
@@ -5710,7 +5886,13 @@ function startRun() {
   extraTortas = difficulty === 'nightmare' && !runTimeAttack ? nightmareRound - 1 : 0
   taTime = TIME_ATTACK_TIME
   paused = false
-  if (ac && ac.state === 'suspended') void ac.resume()
+  if (ac && (ac.state as string) !== 'running') {
+    try {
+      void ac.resume()
+    } catch {
+      // audio resume is optional
+    }
+  }
   resetWorld(runDaily ? dailySeed() : undefined)
   metalOn = true
   introT = INTRO_TIME
@@ -5774,7 +5956,13 @@ function startTutorial() {
   runDaily = false
   paused = false
   extraTortas = 0
-  if (ac && ac.state === 'suspended') void ac.resume()
+  if (ac && (ac.state as string) !== 'running') {
+    try {
+      void ac.resume()
+    } catch {
+      // audio resume is optional
+    }
+  }
   huntLimit = 999
   barnLimit = 30
   strokeTime = 4
@@ -5883,13 +6071,24 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code)
 })
 
-window.addEventListener('blur', () => {
+function clearHeldInput() {
   keys.clear()
   mouse.down = false
   touch.id = -1
   touch.dx = 0
   touch.dy = 0
   fireHeld = false
+}
+window.addEventListener('blur', clearHeldInput)
+
+// On iPhone, locking the phone or switching apps stops the audio and can leave
+// the old AudioContext silent. On the next tap, ensureAudio() builds a new one.
+// Also drop any held touch so TIT-TAR does not keep moving or firing.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (ac) audioHidden = true
+    clearHeldInput()
+  }
 })
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -6386,6 +6585,9 @@ async function boot() {
       },
       get voiceClipCount() {
         return Object.keys(voiceClips).length
+      },
+      get voiceElementPlays() {
+        return voiceElementPlays
       },
       get voiceRawCount() {
         return Object.keys(rawVoiceClips).length
